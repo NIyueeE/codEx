@@ -1,4 +1,4 @@
-From a852723bba70cde8d17ed38bc728755165ce851c Mon Sep 17 00:00:00 2001
+From a2417fec3755d76fe7125c9a1f5d75887d6f7107 Mon Sep 17 00:00:00 2001
 From: ref <ref@localhost>
 Date: Sat, 3 Oct 2026 03:22:28 +0000
 Subject: input: single Esc is a no-op, double Esc interrupts

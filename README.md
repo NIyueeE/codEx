@@ -209,11 +209,17 @@ rewind_max_snapshots = 200       # keep 200 snapshots per conversation
 - Snapshot capture is best effort: a failed capture is surfaced in the
   transcript and the turn continues, so a conversation rewind may have no
   matching file state.
+- A workspace that cannot be captured within the bound is left without a
+  snapshot for that turn. The transcript says so once and the capture is not
+  retried for the rest of the session, so `/rewind` still reverts the
+  conversation but not the files.
 - Snapshots treat a file as unchanged when its size and modification time
   match the previous snapshot; content changes that preserve both (for
-  example `touch -r`) are not detected. The snapshot is taken synchronously
-  before the turn starts so it always reflects the state before the turn's
-  file writes.
+  example `touch -r`) are not detected. The capture runs on its own thread and
+  the input path waits for it only up to a fixed bound, so it still reflects
+  the state before the turn's file writes whenever it finishes in time, which
+  is every workspace of ordinary size, without the interface freezing while a
+  large tree is walked.
 - Restore overwrites the current contents of affected files and deletes files
   that were created after the snapshot; edits made after the snapshot are not
   preserved.

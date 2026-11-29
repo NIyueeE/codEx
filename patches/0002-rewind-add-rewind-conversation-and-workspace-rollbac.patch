@@ -1,4 +1,4 @@
-From f384ca2bf794b4035025525a0aba8d75507cd426 Mon Sep 17 00:00:00 2001
+From b9cb2cdcccd7704e3e62b041354ee18dad1cfd6d Mon Sep 17 00:00:00 2001
 From: ref <ref@localhost>
 Date: Sat, 3 Oct 2026 03:22:22 +0000
 Subject: rewind: add /rewind conversation and workspace rollback
@@ -22,17 +22,18 @@ Subject: rewind: add /rewind conversation and workspace rollback
  codex-rs/tui/src/app_backtrack.rs             |  137 +-
  codex-rs/tui/src/app_event.rs                 |   61 +-
  codex-rs/tui/src/chatwidget.rs                |   22 +-
- .../tui/src/chatwidget/input_submission.rs    |   71 +
+ codex-rs/tui/src/chatwidget/input_queue.rs    |    9 +
+ .../tui/src/chatwidget/input_submission.rs    |  138 ++
  codex-rs/tui/src/chatwidget/slash_dispatch.rs |   20 +-
  ...hatwidget__tests__rewind_scope_picker.snap |   15 +
  .../tui/src/chatwidget/tests/app_server.rs    |    3 +
- .../chatwidget/tests/composer_submission.rs   |   49 +-
+ .../chatwidget/tests/composer_submission.rs   |   90 +-
  .../src/chatwidget/tests/slash_commands.rs    |   45 +-
  codex-rs/tui/src/rewind/actions.rs            |  392 +++++
- codex-rs/tui/src/rewind/mod.rs                | 1374 +++++++++++++++++
- codex-rs/tui/src/rewind/rewind_tests.rs       | 1203 +++++++++++++++
+ codex-rs/tui/src/rewind/mod.rs                | 1405 +++++++++++++++++
+ codex-rs/tui/src/rewind/rewind_tests.rs       | 1236 +++++++++++++++
  codex-rs/tui/src/slash_command.rs             |   15 +-
- 28 files changed, 4064 insertions(+), 333 deletions(-)
+ 29 files changed, 4245 insertions(+), 333 deletions(-)
  delete mode 100644 codex-rs/tui/src/app/snapshots/codex_tui__app__history_ui__tests__desktop_thread_open_error_history.snap
  delete mode 100644 codex-rs/tui/src/app/snapshots/codex_tui__app__history_ui__tests__desktop_thread_opened_history.snap
  create mode 100644 codex-rs/tui/src/chatwidget/snapshots/codex_tui__chatwidget__tests__rewind_scope_picker.snap
@@ -1811,11 +1812,76 @@ index bbc8ca19fdc8b36d0c79e813a1bf0d0e9afdd5a7..a2398ca5fbfb5271c8f23d87e4c9e14d
      fn refresh_skills_for_current_cwd(&mut self, force_reload: bool) {
          self.submit_op(AppCommand::list_skills(
              self.session_cwd().clone(),
+diff --git a/codex-rs/tui/src/chatwidget/input_queue.rs b/codex-rs/tui/src/chatwidget/input_queue.rs
+index 68ceb8c1f0c0d5c645eac27716540b44d7653cd2..58fc449285fbd027331425611c996e587b30eed7 100644
+--- a/codex-rs/tui/src/chatwidget/input_queue.rs
++++ b/codex-rs/tui/src/chatwidget/input_queue.rs
+@@ -57,6 +57,12 @@ pub(super) struct InputQueueState {
+     pub(super) rate_limit_recovery_pending: bool,
+     /// Pause for user recovery (for example an image or permission failure), independent of delivery.
+     pub(super) recovered_queue: bool,
++    /// Set when a `/rewind` workspace capture could not finish within its bound.
++    ///
++    /// A workspace that large is not walked again: the wait is bounded, but
++    /// paying it on every turn is its own kind of freeze. Reset with the rest of
++    /// the queue, so a new session tries once more.
++    pub(super) rewind_snapshot_too_slow: bool,
+ }
+ 
+ impl InputQueueState {
+@@ -98,6 +104,7 @@ impl InputQueueState {
+         self.pending_steers.clear();
+         self.submit_pending_steers_after_interrupt = false;
+         self.rate_limit_recovery_pending = false;
++        self.rewind_snapshot_too_slow = false;
+     }
+ 
+     pub(super) fn preview(&self) -> PendingInputPreview {
+@@ -185,6 +192,7 @@ mod tests {
+             .push_back(UserMessage::from("rejected"));
+         state.user_turn_pending_start = true;
+         state.submit_pending_steers_after_interrupt = true;
++        state.rewind_snapshot_too_slow = true;
+ 
+         state.clear();
+ 
+@@ -195,5 +203,6 @@ mod tests {
+         assert!(state.rejected_steer_history_records.is_empty());
+         assert!(state.pending_steers.is_empty());
+         assert!(!state.submit_pending_steers_after_interrupt);
++        assert!(!state.rewind_snapshot_too_slow);
+     }
+ }
 diff --git a/codex-rs/tui/src/chatwidget/input_submission.rs b/codex-rs/tui/src/chatwidget/input_submission.rs
-index 0a34081f74f5ffa352a3c6011d36a1587d18acb8..b8f686c884f319a8d64b0b30fea6c0c44e9ecd18 100644
+index 0a34081f74f5ffa352a3c6011d36a1587d18acb8..a43b3ae370310517d20d1691f7247181b2b9a24e 100644
 --- a/codex-rs/tui/src/chatwidget/input_submission.rs
 +++ b/codex-rs/tui/src/chatwidget/input_submission.rs
-@@ -277,6 +277,15 @@ impl ChatWidget {
+@@ -1,9 +1,24 @@
+ //! User-message and shell-prompt submission behavior for `ChatWidget`.
+ 
++use std::time::Duration;
++
+ use super::*;
+ use codex_app_server_protocol::ImageReference;
+ use codex_utils_path_uri::LegacyAppPathString;
+ 
++/// How long a `/rewind` workspace capture may hold the input path.
++///
++/// Capturing walks and copies the whole workspace, so it runs on its own thread
++/// and the input path waits for it only up to this bound. Workspaces of
++/// ordinary size finish well inside it and keep the snapshot they always had; a
++/// workspace that cannot be captured in time is left without a snapshot for that
++/// turn instead of freezing the interface, and is not retried.
++const REWIND_SNAPSHOT_BOUND: Duration = Duration::from_secs(2);
++
++/// How long an abandoned capture gets to unwind and remove its partial
++/// snapshot directory.
++const REWIND_SNAPSHOT_UNWIND: Duration = Duration::from_millis(250);
++
+ impl ChatWidget {
+     pub(crate) fn set_task_mentions_enabled(&mut self, enabled: bool) {
+         self.bottom_pane.set_task_mentions_enabled(enabled);
+@@ -277,6 +292,15 @@ impl ChatWidget {
              return (app_command.is_some(), app_command);
          }
  
@@ -1831,18 +1897,26 @@ index 0a34081f74f5ffa352a3c6011d36a1587d18acb8..b8f686c884f319a8d64b0b30fea6c0c4
          for image_url in &remote_image_urls {
              items.push(UserInput::Image {
                  image: ImageReference::Inline {
-@@ -656,4 +665,66 @@ impl ChatWidget {
+@@ -656,4 +680,118 @@ impl ChatWidget {
          ));
          self.request_redraw();
      }
 +
 +    /// Takes a `/rewind` file snapshot of the workspace before a user turn.
 +    ///
-+    /// The snapshot is taken synchronously so it always captures the state
-+    /// before the turn's file writes begin. Failures never block submission,
-+    /// but they are surfaced in the transcript so a silently broken rewind
-+    /// chain cannot pass unnoticed.
++    /// The capture runs on its own thread and this call waits for it only up to
++    /// [`REWIND_SNAPSHOT_BOUND`], so a workspace that cannot be captured in time
++    /// costs the turn its snapshot instead of freezing the interface. The
++    /// capture still happens before the turn's file writes begin whenever it
++    /// finishes within the bound, which is every workspace of ordinary size.
++    /// Failures never block submission, but they are surfaced in the transcript
++    /// so a silently broken rewind chain cannot pass unnoticed.
 +    pub(super) fn snapshot_workspace_before_turn(&mut self, text: &str) {
++        // A workspace that already blew the bound is not walked again: the wait
++        // is bounded, but paying it on every turn is its own kind of freeze.
++        if self.input_queue.rewind_snapshot_too_slow {
++            return;
++        }
 +        // A filesystem root is not a workspace: snapshotting one would copy the
 +        // entire filesystem into CODEX_HOME. Skip it instead of walking it, and
 +        // say so in the log so a missing rewind chain is still traceable.
@@ -1861,33 +1935,77 @@ index 0a34081f74f5ffa352a3c6011d36a1587d18acb8..b8f686c884f319a8d64b0b30fea6c0c4
 +        let cwd = self.config.cwd.clone();
 +        let respect_gitignore = self.config.rewind_respect_gitignore;
 +        let max_snapshots = self.config.rewind_max_snapshots;
-+        match crate::rewind::take_snapshot_with_skipped(
-+            codex_home.as_path(),
-+            cwd.as_path(),
-+            &thread_id,
-+            text,
-+            respect_gitignore,
-+            max_snapshots,
-+        ) {
-+            Ok((_snapshot, skipped)) => {
-+                if !skipped.is_empty() {
-+                    let shown = skipped
-+                        .iter()
-+                        .take(3)
-+                        .map(|path| path.display().to_string())
-+                        .collect::<Vec<_>>()
-+                        .join(", ");
-+                    let remaining = skipped.len().saturating_sub(3);
-+                    let suffix = if remaining > 0 {
-+                        format!(" (+{remaining} more)")
-+                    } else {
-+                        String::new()
-+                    };
-+                    self.add_to_history(history_cell::new_warning_event(format!(
-+                        "Rewind snapshot skipped {} unreadable path(s): {shown}{suffix}. A later /rewind will leave them untouched.",
-+                        skipped.len()
-+                    )));
++        let prompt = text.to_string();
++        let cancel = std::sync::Arc::new(crate::rewind::SnapshotCancel::default());
++        let cancel_for_capture = std::sync::Arc::clone(&cancel);
++        let (result_tx, result_rx) = std::sync::mpsc::channel();
++        std::thread::spawn(move || {
++            let outcome = crate::rewind::take_snapshot_with_skipped(
++                codex_home.as_path(),
++                cwd.as_path(),
++                &thread_id,
++                &prompt,
++                respect_gitignore,
++                max_snapshots,
++                Some(&cancel_for_capture),
++            );
++            let _ = result_tx.send(outcome);
++        });
++        match result_rx.recv_timeout(REWIND_SNAPSHOT_BOUND) {
++            Ok(outcome) => self.report_rewind_snapshot(outcome),
++            Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => {
++                tracing::warn!("rewind snapshot capture exited without a result");
++            }
++            Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {
++                // Too slow. Abandon the capture, then give it a moment to unwind
++                // so it can never leave a partial snapshot behind for the
++                // pickers to offer.
++                cancel.cancel();
++                match result_rx.recv_timeout(REWIND_SNAPSHOT_UNWIND) {
++                    Ok(outcome) => self.report_rewind_snapshot(outcome),
++                    Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => {}
++                    Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {
++                        self.input_queue.rewind_snapshot_too_slow = true;
++                        self.add_to_history(history_cell::new_warning_event(format!(
++                            "Rewind snapshot skipped: this workspace takes longer than {}s to capture, so /rewind will not restore files for this session.",
++                            REWIND_SNAPSHOT_BOUND.as_secs()
++                        )));
++                    }
 +                }
++            }
++        }
++    }
++
++    /// Surfaces the outcome of a `/rewind` capture that finished within its
++    /// bound.
++    fn report_rewind_snapshot(
++        &mut self,
++        outcome: std::io::Result<(std::path::PathBuf, Vec<std::path::PathBuf>)>,
++    ) {
++        match outcome {
++            Ok((_snapshot, skipped)) => {
++                if skipped.is_empty() {
++                    return;
++                }
++                let shown = skipped
++                    .iter()
++                    .take(3)
++                    .map(|path| path.display().to_string())
++                    .collect::<Vec<_>>()
++                    .join(", ");
++                let remaining = skipped.len().saturating_sub(3);
++                let suffix = if remaining > 0 {
++                    format!(" (+{remaining} more)")
++                } else {
++                    String::new()
++                };
++                self.add_to_history(history_cell::new_warning_event(format!(
++                    "Rewind snapshot skipped {} unreadable path(s): {shown}{suffix}. A later /rewind will leave them untouched.",
++                    skipped.len()
++                )));
++            }
++            Err(err) if err.kind() == std::io::ErrorKind::Interrupted => {
++                // The capture was abandoned; its directory was cleaned up.
 +            }
 +            Err(err) => {
 +                tracing::warn!(error = %err, "failed to take rewind snapshot");
@@ -2000,7 +2118,7 @@ index ef630411bb97d999eefdd32930f8e1e7819dcbc6..3c7019f96f5cc11daa995ee9e54cb1af
          .set_composer_text("Hi, are you there?".to_string(), Vec::new(), Vec::new());
      chat.handle_key_event(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE));
 diff --git a/codex-rs/tui/src/chatwidget/tests/composer_submission.rs b/codex-rs/tui/src/chatwidget/tests/composer_submission.rs
-index 7efdd8b90efc9131db8e2abcf3b27f5ef2fa5a2f..f81aef11fe6e907007ddde0d183f5c3c46631c59 100644
+index 7efdd8b90efc9131db8e2abcf3b27f5ef2fa5a2f..8b7ffb1393fc7da28ad8e930ccb88c85ee86cbc3 100644
 --- a/codex-rs/tui/src/chatwidget/tests/composer_submission.rs
 +++ b/codex-rs/tui/src/chatwidget/tests/composer_submission.rs
 @@ -2042,7 +2042,7 @@ fn interrupted_history(
@@ -2090,6 +2208,51 @@ index 7efdd8b90efc9131db8e2abcf3b27f5ef2fa5a2f..f81aef11fe6e907007ddde0d183f5c3c
                      next_interrupt_op(&mut ops);
                      if scenario == "escape" {
                          chat.on_interrupted_turn(TurnAbortReason::Interrupted);
+@@ -3376,3 +3385,44 @@ async fn provider_error_recovers_the_rejected_initial_prompt() {
+     assert!(!chat.input_queue.user_turn_pending_start);
+     assert!(operations.try_recv().is_err());
+ }
++
++#[tokio::test]
++async fn submitting_a_message_still_captures_the_workspace() {
++    let (mut chat, _events, _operations) = make_chatwidget_manual(/*model_override*/ None).await;
++    chat.thread_id = Some(ThreadId::new());
++    chat.codex_op_target = CodexOpTarget::AppEvent;
++
++    chat.submit_user_message(UserMessage::from("prompt"));
++
++    let thread_id = chat.thread_id.expect("thread").to_string();
++    assert!(
++        !crate::rewind::list_snapshots(
++            chat.config.codex_home.as_path(),
++            chat.config.cwd.as_path(),
++            &thread_id,
++        )
++        .is_empty(),
++        "a workspace of ordinary size must still be captured before the turn"
++    );
++}
++
++#[tokio::test]
++async fn rewind_snapshot_is_not_retried_once_the_workspace_is_too_slow() {
++    let (mut chat, _events, _operations) = make_chatwidget_manual(/*model_override*/ None).await;
++    chat.thread_id = Some(ThreadId::new());
++    chat.codex_op_target = CodexOpTarget::AppEvent;
++    chat.input_queue.rewind_snapshot_too_slow = true;
++
++    chat.submit_user_message(UserMessage::from("prompt"));
++
++    let thread_id = chat.thread_id.expect("thread").to_string();
++    assert!(
++        crate::rewind::list_snapshots(
++            chat.config.codex_home.as_path(),
++            chat.config.cwd.as_path(),
++            &thread_id,
++        )
++        .is_empty(),
++        "a workspace that blew the bound must not be walked again"
++    );
++}
 diff --git a/codex-rs/tui/src/chatwidget/tests/slash_commands.rs b/codex-rs/tui/src/chatwidget/tests/slash_commands.rs
 index fb8b5c2ff1a5b9d62a2872b123e2d42723879545..c03dfe2525bdb5cfc53856841ba188df37113939 100644
 --- a/codex-rs/tui/src/chatwidget/tests/slash_commands.rs
@@ -2560,10 +2723,10 @@ index 0000000000000000000000000000000000000000..7b560029af47b8c3165dfbb9874d6a7f
 +}
 diff --git a/codex-rs/tui/src/rewind/mod.rs b/codex-rs/tui/src/rewind/mod.rs
 new file mode 100644
-index 0000000000000000000000000000000000000000..84d457099ec6974b3f6dfd1b51e612a7e4639c6a
+index 0000000000000000000000000000000000000000..6efbfdcc8b4311b31eb57544e71819d53ce293e5
 --- /dev/null
 +++ b/codex-rs/tui/src/rewind/mod.rs
-@@ -0,0 +1,1374 @@
+@@ -0,0 +1,1405 @@
 +//! File snapshots for `/rewind`.
 +//!
 +//! Before each user turn the TUI snapshots the workspace so the user can roll
@@ -2767,6 +2930,7 @@ index 0000000000000000000000000000000000000000..84d457099ec6974b3f6dfd1b51e612a7
 +        prompt,
 +        respect_gitignore,
 +        max_snapshots,
++        /*cancel*/ None,
 +    )
 +    .map(|(snapshot_dir, _skipped)| snapshot_dir)
 +}
@@ -2781,9 +2945,32 @@ index 0000000000000000000000000000000000000000..84d457099ec6974b3f6dfd1b51e612a7
 +    cwd.parent().is_some()
 +}
 +
++/// A latch the caller can set to abandon a capture that is taking too long.
++///
++/// Shared with the capture thread so the input path can give up on a workspace
++/// it cannot snapshot in time without waiting for the whole walk.
++#[derive(Debug, Default)]
++pub(crate) struct SnapshotCancel(std::sync::atomic::AtomicBool);
++
++impl SnapshotCancel {
++    /// Asks the capture to stop at the next entry.
++    pub(crate) fn cancel(&self) {
++        self.0.store(true, std::sync::atomic::Ordering::Relaxed);
++    }
++
++    fn is_cancelled(&self) -> bool {
++        self.0.load(std::sync::atomic::Ordering::Relaxed)
++    }
++}
++
 +/// Takes a snapshot and additionally reports which paths were skipped
 +/// because they could not be read. Callers surface these to the user so a
 +/// silently incomplete snapshot never passes unnoticed.
++///
++/// `cancel` lets the caller abandon a capture that is taking too long: the walk
++/// stops at the next entry and the partially written snapshot directory is
++/// removed, so an abandoned capture never reaches the `/rewind` pickers as a
++/// restorable point.
 +pub(crate) fn take_snapshot_with_skipped(
 +    codex_home: &Path,
 +    cwd: &Path,
@@ -2791,6 +2978,7 @@ index 0000000000000000000000000000000000000000..84d457099ec6974b3f6dfd1b51e612a7
 +    prompt: &str,
 +    respect_gitignore: bool,
 +    max_snapshots: usize,
++    cancel: Option<&SnapshotCancel>,
 +) -> io::Result<(PathBuf, Vec<PathBuf>)> {
 +    let root = snapshots_root(codex_home, cwd);
 +    fs::create_dir_all(&root)?;
@@ -2837,6 +3025,12 @@ index 0000000000000000000000000000000000000000..84d457099ec6974b3f6dfd1b51e612a7
 +        let mut entries = Vec::new();
 +        let snapshot_root = root.clone();
 +        for walk_entry in workspace_walker(cwd, respect_gitignore, Some(&snapshot_root)) {
++            if cancel.is_some_and(SnapshotCancel::is_cancelled) {
++                return Err(io::Error::new(
++                    io::ErrorKind::Interrupted,
++                    "rewind snapshot cancelled",
++                ));
++            }
 +            let entry = match walk_entry {
 +                Ok(entry) => entry,
 +                Err(err) => {
@@ -3940,10 +4134,10 @@ index 0000000000000000000000000000000000000000..84d457099ec6974b3f6dfd1b51e612a7
 +pub(crate) use actions::rewind_scope_selection_params;
 diff --git a/codex-rs/tui/src/rewind/rewind_tests.rs b/codex-rs/tui/src/rewind/rewind_tests.rs
 new file mode 100644
-index 0000000000000000000000000000000000000000..81078cccb4ce5ba6bf3624bb87a337cc670eb7af
+index 0000000000000000000000000000000000000000..80b304ff28c99d7d6ced13f5da73f6379dc8e586
 --- /dev/null
 +++ b/codex-rs/tui/src/rewind/rewind_tests.rs
-@@ -0,0 +1,1203 @@
+@@ -0,0 +1,1236 @@
 +use super::*;
 +use pretty_assertions::assert_eq;
 +use std::os::unix::fs::MetadataExt;
@@ -4991,6 +5185,7 @@ index 0000000000000000000000000000000000000000..81078cccb4ce5ba6bf3624bb87a337cc
 +        "one",
 +        /*respect_gitignore*/ true,
 +        DEFAULT_MAX_SNAPSHOTS,
++        /*cancel*/ None,
 +    )
 +    .expect("snapshot");
 +    assert_eq!(skipped, vec![PathBuf::from("secret.txt")]);
@@ -5146,6 +5341,38 @@ index 0000000000000000000000000000000000000000..81078cccb4ce5ba6bf3624bb87a337cc
 +    restore_snapshot(codex_home.path(), workspace.path(), TEST_THREAD, 1)
 +        .expect("restore over a read-only target");
 +    assert_eq!(fs::read(&file).expect("read"), b"v1");
++}
++
++#[test]
++fn cancelled_capture_leaves_no_snapshot_behind() {
++    let codex_home = tempfile::tempdir().expect("codex home");
++    let workspace = tempfile::tempdir().expect("workspace");
++    for index in 0..64 {
++        write_file(
++            workspace.path(),
++            &format!("file-{index}.txt"),
++            format!("payload {index}").as_bytes(),
++        );
++    }
++
++    let cancel = SnapshotCancel::default();
++    cancel.cancel();
++    let error = take_snapshot_with_skipped(
++        codex_home.path(),
++        workspace.path(),
++        TEST_THREAD,
++        "one",
++        /*respect_gitignore*/ true,
++        DEFAULT_MAX_SNAPSHOTS,
++        Some(&cancel),
++    )
++    .expect_err("a cancelled capture must not produce a snapshot");
++    assert_eq!(error.kind(), std::io::ErrorKind::Interrupted);
++
++    assert!(
++        list_snapshots(codex_home.path(), workspace.path(), TEST_THREAD).is_empty(),
++        "the abandoned capture must not reach the pickers"
++    );
 +}
 diff --git a/codex-rs/tui/src/slash_command.rs b/codex-rs/tui/src/slash_command.rs
 index 443f26d8eb13e8bf5c3a2dbb536aa40504ced2f8..e362da2d3c6dee1feef26b21c11aa21915b839ed 100644
