@@ -1,4 +1,4 @@
-From dea50b2bf31c3ba17004f60634d9a54caa2c2e7b Mon Sep 17 00:00:00 2001
+From 88867b3f105eb6a95e2e661dc490c5ea926e9868 Mon Sep 17 00:00:00 2001
 From: ref <ref@localhost>
 Date: Sat, 3 Oct 2026 03:22:34 +0000
 Subject: branding: codEx name and version output
@@ -44,10 +44,10 @@ Subject: branding: codEx name and version output
  .../tui/src/startup_draft_layout_tests.rs     |  4 +++-
  codex-rs/tui/src/startup_draft_tests.rs       | 23 +++++++++++++++----
  .../tui/tests/suite/external_editor_tests.rs  |  2 +-
- codex-rs/tui/tests/suite/focus_palette.rs     |  5 ++--
+ codex-rs/tui/tests/suite/focus_palette.rs     |  7 +++---
  .../tests/suite/gov_cloud_guidance_tests.rs   |  2 +-
  ...us_palette__daemon_auto_start_failure.snap | 10 ++++++--
- 43 files changed, 117 insertions(+), 88 deletions(-)
+ 43 files changed, 118 insertions(+), 89 deletions(-)
 
 diff --git a/codex-rs/cli/tests/sandbox_cloud_config.rs b/codex-rs/cli/tests/sandbox_cloud_config.rs
 index cd29c0dc520fc27745a36581637ccc7cb68def2e..2d4ca9809e78c5da2d49e268daef6ab3239121cb 100644
@@ -854,9 +854,18 @@ index 2279f6b56d55cb315abd8294a0fd01f48bb45de7..2af5eec9423cdd0a29a686ff070454cf
              }
              ensure!(
 diff --git a/codex-rs/tui/tests/suite/focus_palette.rs b/codex-rs/tui/tests/suite/focus_palette.rs
-index d20a479eb3f9e46a1abbbc3fd74dc3f58d197776..250d1c09fb37f289ceb4a9dd90bc5c78db913a6e 100644
+index d20a479eb3f9e46a1abbbc3fd74dc3f58d197776..308d9b093f0f687006162d94f778bfec1dd7431f 100644
 --- a/codex-rs/tui/tests/suite/focus_palette.rs
 +++ b/codex-rs/tui/tests/suite/focus_palette.rs
+@@ -53,7 +53,7 @@ fn startup_finishes_when_launcher_restores_blocking_input() -> Result<()> {
+         return Err(std::io::Error::last_os_error().into());
+     }
+     terminal.write_input(b"\x1b[1;1R")?;
+-    while !terminal.screen_contains("OpenAI Codex") {
++    while !terminal.screen_contains("codEx") {
+         terminal.ensure_running()?;
+         ensure!(Instant::now() < deadline, "startup hung on blocking input");
+         terminal.read_output(Duration::from_millis(/*millis*/ 50))?;
 @@ -296,8 +296,7 @@ fn default_owned_screen_entry_paints_before_sync_ends_and_exit_clears_inline_dra
      first_frame.process(&terminal.output[..end]);
      let first_contents = first_frame.screen().contents();
