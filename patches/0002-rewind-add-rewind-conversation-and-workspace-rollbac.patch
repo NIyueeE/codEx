@@ -1,4 +1,4 @@
-From fdc25598ce1c8ccadb4289872b6b963ecd5242fa Mon Sep 17 00:00:00 2001
+From 1f435ed67beaaaf60156eebf679030b1f2375f7f Mon Sep 17 00:00:00 2001
 From: ref <ref@localhost>
 Date: Sat, 3 Oct 2026 03:22:22 +0000
 Subject: rewind: add /rewind conversation and workspace rollback
@@ -17,7 +17,7 @@ Subject: rewind: add /rewind conversation and workspace rollback
  codex-rs/tui/src/app/session_lifecycle.rs     |    5 +
  ...ts__desktop_thread_open_error_history.snap |    5 -
  ..._tests__desktop_thread_opened_history.snap |    5 -
- codex-rs/tui/src/app/tests.rs                 |  638 +++++++-
+ codex-rs/tui/src/app/tests.rs                 |  639 +++++++-
  codex-rs/tui/src/app/tests/turn_submission.rs |    3 +
  codex-rs/tui/src/app_backtrack.rs             |  137 +-
  codex-rs/tui/src/app_event.rs                 |   61 +-
@@ -33,7 +33,7 @@ Subject: rewind: add /rewind conversation and workspace rollback
  codex-rs/tui/src/rewind/mod.rs                | 1405 +++++++++++++++++
  codex-rs/tui/src/rewind/rewind_tests.rs       | 1236 +++++++++++++++
  codex-rs/tui/src/slash_command.rs             |   17 +-
- 29 files changed, 4246 insertions(+), 334 deletions(-)
+ 29 files changed, 4247 insertions(+), 334 deletions(-)
  delete mode 100644 codex-rs/tui/src/app/snapshots/codex_tui__app__history_ui__tests__desktop_thread_open_error_history.snap
  delete mode 100644 codex-rs/tui/src/app/snapshots/codex_tui__app__history_ui__tests__desktop_thread_opened_history.snap
  create mode 100644 codex-rs/tui/src/chatwidget/snapshots/codex_tui__chatwidget__tests__rewind_scope_picker.snap
@@ -644,7 +644,7 @@ index 8e34f8e8a64508e0ac897e8a6eab8bea1b429015..00000000000000000000000000000000
 ----
 -• Opened this session in the Desktop app.
 diff --git a/codex-rs/tui/src/app/tests.rs b/codex-rs/tui/src/app/tests.rs
-index 84c5b7f32f95c40ce47d2274c592fd5e3705bdf9..9dfc0bba92ed3c244777aec2d0380d5091d7a981 100644
+index 84c5b7f32f95c40ce47d2274c592fd5e3705bdf9..034fc554a82d22726bc2f8cf3be76e2d6d501cc2 100644
 --- a/codex-rs/tui/src/app/tests.rs
 +++ b/codex-rs/tui/src/app/tests.rs
 @@ -9056,7 +9056,7 @@ async fn ctrl_l_preserves_the_transcript_and_draft_after_clearing_the_screen() -
@@ -697,7 +697,7 @@ index 84c5b7f32f95c40ce47d2274c592fd5e3705bdf9..9dfc0bba92ed3c244777aec2d0380d50
          } if thread_id == expected.thread_id
              && Arc::ptr_eq(&selected_cell, &app.transcript_cells[nth_user_position(&app.transcript_cells, expected.nth_user_message).unwrap()])
              && prompt == expected.prompt
-@@ -11072,6 +11067,573 @@ async fn backtrack_branch_failure_restores_selected_prompt_snapshot() {
+@@ -11072,6 +11067,574 @@ async fn backtrack_branch_failure_restores_selected_prompt_snapshot() {
      );
  }
  
@@ -822,10 +822,10 @@ index 84c5b7f32f95c40ce47d2274c592fd5e3705bdf9..9dfc0bba92ed3c244777aec2d0380d50
 +        .expect("embedded app server");
 +    let resumed = app_server
 +        .resume_thread(
-+            &crate::local_settings::LocalSettings::from(&config),
++            &app.local_settings,
 +            config.clone(),
 +            ThreadId::from_string(thread_id.as_str())?,
-+            crate::app_server_session::ResumeModelSettings::OverrideFromCurrentConfig,
++            crate::app_server_session::ResumeModelSettings::RestoreFromThread,
 +        )
 +        .await
 +        .expect("resume rollout thread");
@@ -976,6 +976,7 @@ index 84c5b7f32f95c40ce47d2274c592fd5e3705bdf9..9dfc0bba92ed3c244777aec2d0380d50
 +            model: "gpt-test".to_string(),
 +            model_provider_id: "test-provider".to_string(),
 +            service_tier: None,
++            confirmed_permissions: None,
 +            approval_policy: AskForApproval::Never,
 +            approvals_reviewer: ApprovalsReviewer::User,
 +            permission_profile: PermissionProfile::read_only(),
@@ -1178,10 +1179,10 @@ index 84c5b7f32f95c40ce47d2274c592fd5e3705bdf9..9dfc0bba92ed3c244777aec2d0380d50
 +        .expect("embedded app server");
 +    let resumed = app_server
 +        .resume_thread(
-+            &crate::local_settings::LocalSettings::from(&config),
++            &app.local_settings,
 +            config.clone(),
 +            ThreadId::from_string(thread_id.as_str())?,
-+            crate::app_server_session::ResumeModelSettings::OverrideFromCurrentConfig,
++            crate::app_server_session::ResumeModelSettings::RestoreFromThread,
 +        )
 +        .await
 +        .expect("resume rollout thread");
@@ -1271,7 +1272,7 @@ index 84c5b7f32f95c40ce47d2274c592fd5e3705bdf9..9dfc0bba92ed3c244777aec2d0380d50
  #[tokio::test]
  async fn remote_resume_current_cwd_rejection_snapshot() -> Result<()> {
      let (mut app, mut app_event_rx, _op_rx) = make_test_app_with_channels().await;
-@@ -11936,6 +12498,7 @@ async fn prompt_edit_reverts_earlier_and_first_visible_prompts_in_place_scenario
+@@ -11936,6 +12499,7 @@ async fn prompt_edit_reverts_earlier_and_first_visible_prompts_in_place_scenario
                          [nth_user_position(&app.transcript_cells, /*nth*/ 1).unwrap()],
                  ),
                  prompt: remote_prompt,
@@ -1279,7 +1280,7 @@ index 84c5b7f32f95c40ce47d2274c592fd5e3705bdf9..9dfc0bba92ed3c244777aec2d0380d50
              },
          ))
          .await?;
-@@ -11955,6 +12518,7 @@ async fn prompt_edit_reverts_earlier_and_first_visible_prompts_in_place_scenario
+@@ -11955,6 +12519,7 @@ async fn prompt_edit_reverts_earlier_and_first_visible_prompts_in_place_scenario
              &app.transcript_cells[nth_user_position(&app.transcript_cells, /*nth*/ 1).unwrap()],
          ),
          prompt: prompt.clone(),
@@ -1287,7 +1288,7 @@ index 84c5b7f32f95c40ce47d2274c592fd5e3705bdf9..9dfc0bba92ed3c244777aec2d0380d50
      };
      // A queued page shifts both identical prompts before confirmation is dispatched.
      let cursor = app_server
-@@ -12080,6 +12644,7 @@ async fn prompt_edit_reverts_earlier_and_first_visible_prompts_in_place_scenario
+@@ -12080,6 +12645,7 @@ async fn prompt_edit_reverts_earlier_and_first_visible_prompts_in_place_scenario
                  &app.transcript_cells[nth_user_position(&app.transcript_cells, /*nth*/ 0).unwrap()],
              ),
              prompt: "retained prompt".into(),
@@ -1295,7 +1296,7 @@ index 84c5b7f32f95c40ce47d2274c592fd5e3705bdf9..9dfc0bba92ed3c244777aec2d0380d50
          },
      ))
      .await?;
-@@ -12504,7 +13069,6 @@ async fn interrupt_without_active_turn_is_treated_as_handled() {
+@@ -12504,7 +13070,6 @@ async fn interrupt_without_active_turn_is_treated_as_handled() {
          app.enqueue_primary_thread_session(started.session, started.turns)
              .await
              .expect("primary thread should be registered");
@@ -1303,7 +1304,7 @@ index 84c5b7f32f95c40ce47d2274c592fd5e3705bdf9..9dfc0bba92ed3c244777aec2d0380d50
          let op = AppCommand::interrupt();
  
          let handled = Box::pin(app.try_submit_active_thread_op_via_app_server(
-@@ -12516,7 +13080,6 @@ async fn interrupt_without_active_turn_is_treated_as_handled() {
+@@ -12516,7 +13081,6 @@ async fn interrupt_without_active_turn_is_treated_as_handled() {
          .expect("interrupt submission should not fail");
  
          assert_eq!(handled, true);
@@ -1311,7 +1312,7 @@ index 84c5b7f32f95c40ce47d2274c592fd5e3705bdf9..9dfc0bba92ed3c244777aec2d0380d50
      })
      .await;
  }
-@@ -13235,9 +13798,6 @@ async fn clear_only_ui_reset_preserves_chat_session_state() {
+@@ -13235,9 +13799,6 @@ async fn clear_only_ui_reset_preserves_chat_session_state() {
      ));
      app.deferred_history_lines = vec![Line::from("stale buffered line").into()];
      app.has_emitted_history_lines = true;
@@ -1321,7 +1322,7 @@ index 84c5b7f32f95c40ce47d2274c592fd5e3705bdf9..9dfc0bba92ed3c244777aec2d0380d50
      app.backtrack_render_pending = true;
  
      app.reset_app_ui_state_after_clear();
-@@ -13246,8 +13806,6 @@ async fn clear_only_ui_reset_preserves_chat_session_state() {
+@@ -13246,8 +13807,6 @@ async fn clear_only_ui_reset_preserves_chat_session_state() {
      assert!(app.transcript_cells.is_empty());
      assert!(app.deferred_history_lines.is_empty());
      assert!(!app.has_emitted_history_lines);
@@ -1330,7 +1331,7 @@ index 84c5b7f32f95c40ce47d2274c592fd5e3705bdf9..9dfc0bba92ed3c244777aec2d0380d50
      assert!(!app.backtrack_render_pending);
      assert_eq!(app.chat_widget.thread_id(), Some(thread_id));
      assert_eq!(app.chat_widget.composer_text_with_pending(), "draft prompt");
-@@ -13282,15 +13840,17 @@ async fn clear_only_ui_reset_allows_active_skill_warning_to_render_again() {
+@@ -13282,15 +13841,17 @@ async fn clear_only_ui_reset_allows_active_skill_warning_to_render_again() {
  }
  
  #[tokio::test]
@@ -1351,7 +1352,7 @@ index 84c5b7f32f95c40ce47d2274c592fd5e3705bdf9..9dfc0bba92ed3c244777aec2d0380d50
  
      app.chat_widget
          .handle_key_event(crossterm::event::KeyEvent::new(
-@@ -13298,25 +13858,24 @@ async fn backtrack_esc_does_not_steal_empty_vim_insert_escape() {
+@@ -13298,25 +13859,24 @@ async fn backtrack_esc_does_not_steal_empty_vim_insert_escape() {
              KeyModifiers::NONE,
          ));
      assert!(app.chat_widget.should_handle_vim_insert_escape(esc));
@@ -1382,7 +1383,7 @@ index 84c5b7f32f95c40ce47d2274c592fd5e3705bdf9..9dfc0bba92ed3c244777aec2d0380d50
  
      app.chat_widget.toggle_vim_mode_and_notify();
      app.chat_widget
-@@ -13326,33 +13885,10 @@ async fn side_conversations_reject_backtrack_esc_without_stealing_vim_insert_esc
+@@ -13326,33 +13886,10 @@ async fn side_conversations_reject_backtrack_esc_without_stealing_vim_insert_esc
          ));
  
      assert!(app.chat_widget.should_handle_vim_insert_escape(esc));

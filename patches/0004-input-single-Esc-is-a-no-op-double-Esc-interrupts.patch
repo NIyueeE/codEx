@@ -1,4 +1,4 @@
-From 63efba71dc8092a62a237d0721511d50a41fefbf Mon Sep 17 00:00:00 2001
+From 52c92c82184a4b31f9def570f574ac78b2dd1e93 Mon Sep 17 00:00:00 2001
 From: ref <ref@localhost>
 Date: Sat, 3 Oct 2026 03:22:28 +0000
 Subject: input: single Esc is a no-op, double Esc interrupts
@@ -142,8 +142,8 @@ Subject: input: single Esc is a no-op, double Esc interrupts
  ...s_default_reasoning_when_config_empty.snap |   2 +-
  ..._limit_labels_for_unsupported_windows.snap |   2 +-
  ...hly_credit_details_in_narrow_terminal.snap |   2 +-
- codex-rs/tui/src/status_indicator_widget.rs   |  17 ++-
- 139 files changed, 804 insertions(+), 659 deletions(-)
+ codex-rs/tui/src/status_indicator_widget.rs   |  23 +++-
+ 139 files changed, 807 insertions(+), 662 deletions(-)
  rename codex-rs/tui/src/bottom_pane/snapshots/{codex_tui__bottom_pane__chat_composer__tests__footer_mode_ctrl_c_then_esc_hint.snap => codex_tui__bottom_pane__chat_composer__tests__footer_mode_ctrl_c_hint_survives_esc.snap} (89%)
  rename codex-rs/tui/src/bottom_pane/snapshots/{codex_tui__bottom_pane__chat_composer__tests__footer_mode_esc_hint_backtrack.snap => codex_tui__bottom_pane__chat_composer__tests__footer_mode_ctrl_c_interrupt.snap} (89%)
  rename codex-rs/tui/src/bottom_pane/snapshots/{codex_tui__bottom_pane__chat_composer__tests__footer_mode_esc_hint_from_overlay.snap => codex_tui__bottom_pane__chat_composer__tests__footer_mode_esc_closes_shortcut_overlay.snap} (97%)
@@ -3926,12 +3926,19 @@ index 9af60694946ef7ff601f2a6a36fb629c1ca872e4..eac9f04e7113b6c0112529a13b199482
    Visit https://chatgpt.com/settings/usage for
    up-to-date
 diff --git a/codex-rs/tui/src/status_indicator_widget.rs b/codex-rs/tui/src/status_indicator_widget.rs
-index e3675ff4950ac4db3e1bca821f7e50226d8583bf..7d5d2a7959ec21297c86c1b19febbd547d685b5d 100644
+index e3675ff4950ac4db3e1bca821f7e50226d8583bf..fc951ccdf90dd006df89d7921fca0256534fdbf9 100644
 --- a/codex-rs/tui/src/status_indicator_widget.rs
 +++ b/codex-rs/tui/src/status_indicator_widget.rs
-@@ -326,8 +326,21 @@ impl StatusIndicator<'_> {
-             && let Some(interrupt_binding) = row.interrupt_binding
-         {
+@@ -322,12 +322,25 @@ impl StatusIndicator<'_> {
+         if !spans.is_empty() {
+             spans.push(" ".into());
+         }
+-        if self.show_interrupt_hint
+-            && let Some(interrupt_binding) = row.interrupt_binding
+-        {
++        // codEx shows this hint even when Esc is unbound: a double Esc stops the
++        // running reply, so the `None` arm below has to stay reachable.
++        if self.show_interrupt_hint {
              spans.push(format!("({pretty_elapsed} • ").dim());
 -            spans.extend(interrupt_binding.spans());
 -            spans.push(" to interrupt)".dim());
