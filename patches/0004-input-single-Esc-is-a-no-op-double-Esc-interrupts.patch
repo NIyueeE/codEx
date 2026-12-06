@@ -1,4 +1,4 @@
-From 52c92c82184a4b31f9def570f574ac78b2dd1e93 Mon Sep 17 00:00:00 2001
+From 9e0073e433da4bdcedd96f2a1798d11fd2c03bb5 Mon Sep 17 00:00:00 2001
 From: ref <ref@localhost>
 Date: Sat, 3 Oct 2026 03:22:28 +0000
 Subject: input: single Esc is a no-op, double Esc interrupts
@@ -27,6 +27,7 @@ Subject: input: single Esc is a no-op, double Esc interrupts
  .../chat_composer/composer_layout.rs          |   2 +-
  .../bottom_pane/chat_composer/footer_state.rs |  60 +++++++---
  .../chat_composer/reconnect_tests.rs          |  17 +--
+ ...ect__tests__disconnected_command_menu.snap |   4 +-
  ...les_without_restarting_their_deadline.snap |  60 +++++-----
  ...kle_but_literal_question_marks_do_not.snap |  30 ++---
  ...shortcut_help_follows_runtime_binding.snap |  51 ++++-----
@@ -92,7 +93,11 @@ Subject: input: single Esc is a no-op, double Esc interrupts
  ...g_hooks_share_background_activity_row.snap |   4 +-
  ...e_partial_answer_keeps_working_status.snap |   2 +-
  ...rked_side_question_while_task_running.snap |   2 +-
+ ...twidget__tests__status_modal_overview.snap |   6 +-
+ ...__tests__status_modal_scrolled_narrow.snap |  10 +-
  ...atwidget__tests__status_widget_active.snap |   2 +-
+ ...idget__tests__stop_hook_retry_working.snap |   2 +-
+ ...dget__tests__streaming_interrupt_hint.snap |  10 +-
  ...ed_exec_begin_restores_working_status.snap |   2 +-
  ...renders_command_in_single_details_row.snap |   2 +-
  .../tui/src/chatwidget/status_surfaces.rs     |   2 +-
@@ -107,6 +112,7 @@ Subject: input: single Esc is a no-op, double Esc interrupts
  codex-rs/tui/src/keymap.rs                    |  16 +--
  codex-rs/tui/src/keymap_setup.rs              |   2 +
  codex-rs/tui/src/lib.rs                       |   5 +-
+ ...tui__app__tests__keyboard_pane_widths.snap |   6 +-
  ...rejection_reports_unavailable_message.snap |   5 -
  ...ap_setup__tests__keymap_picker_custom.snap |   6 +-
  ...ap_setup__tests__keymap_picker_editor.snap |   2 +-
@@ -143,7 +149,8 @@ Subject: input: single Esc is a no-op, double Esc interrupts
  ..._limit_labels_for_unsupported_windows.snap |   2 +-
  ...hly_credit_details_in_narrow_terminal.snap |   2 +-
  codex-rs/tui/src/status_indicator_widget.rs   |  23 +++-
- 139 files changed, 807 insertions(+), 662 deletions(-)
+ ..._shortcut_tips_render_at_narrow_width.snap |   6 +-
+ 146 files changed, 829 insertions(+), 684 deletions(-)
  rename codex-rs/tui/src/bottom_pane/snapshots/{codex_tui__bottom_pane__chat_composer__tests__footer_mode_ctrl_c_then_esc_hint.snap => codex_tui__bottom_pane__chat_composer__tests__footer_mode_ctrl_c_hint_survives_esc.snap} (89%)
  rename codex-rs/tui/src/bottom_pane/snapshots/{codex_tui__bottom_pane__chat_composer__tests__footer_mode_esc_hint_backtrack.snap => codex_tui__bottom_pane__chat_composer__tests__footer_mode_ctrl_c_interrupt.snap} (89%)
  rename codex-rs/tui/src/bottom_pane/snapshots/{codex_tui__bottom_pane__chat_composer__tests__footer_mode_esc_hint_from_overlay.snap => codex_tui__bottom_pane__chat_composer__tests__footer_mode_esc_closes_shortcut_overlay.snap} (97%)
@@ -1120,6 +1127,25 @@ index 132ff5b673034d299be78e7ce8676bdc73f83727..bb19b87448ee1e7407485de50a7a21a8
 +        InputResult::Command(SlashCommand::Warnings)
      );
  }
+diff --git a/codex-rs/tui/src/bottom_pane/chat_composer/snapshots/codex_tui__bottom_pane__chat_composer__reconnect__tests__disconnected_command_menu.snap b/codex-rs/tui/src/bottom_pane/chat_composer/snapshots/codex_tui__bottom_pane__chat_composer__reconnect__tests__disconnected_command_menu.snap
+index b8bd303bf908ff36603de5119eda0ca992359f1c..b8f1453b50512a811cbc2338e9c88c2bc2419532 100644
+--- a/codex-rs/tui/src/bottom_pane/chat_composer/snapshots/codex_tui__bottom_pane__chat_composer__reconnect__tests__disconnected_command_menu.snap
++++ b/codex-rs/tui/src/bottom_pane/chat_composer/snapshots/codex_tui__bottom_pane__chat_composer__reconnect__tests__disconnected_command_menu.snap
+@@ -3,12 +3,12 @@ source: tui/src/bottom_pane/chat_composer/reconnect_tests.rs
+ expression: terminal.backend()
+ ---
+ "  /config    configure Codex preferences                                        "
+-"› /rc        manage remote control for the local background server              "
+-"  /warnings  view retained warnings and diagnostic details                      "
++"› /warnings  view retained warnings and diagnostic details                      "
+ "  /exit      exit Codex                                                         "
+ "  /feedback  show the current thread ID                                         "
+ "                                                                                "
+ "› /                                                                             "
+ "                                                                                "
+ "                                                                                "
++"                                                                                "
+ "                                                             100% context left  "
 diff --git a/codex-rs/tui/src/bottom_pane/chat_composer/snapshots/codex_tui__bottom_pane__chat_composer__sparkle__tests__shortcut_help_hides_visible_sparkles_without_restarting_their_deadline.snap b/codex-rs/tui/src/bottom_pane/chat_composer/snapshots/codex_tui__bottom_pane__chat_composer__sparkle__tests__shortcut_help_hides_visible_sparkles_without_restarting_their_deadline.snap
 index 804c7228dd1c983bc65d80ea0a7386e9567dc196..00cd2786fc37803df687eb170359d6a4a4476d7a 100644
 --- a/codex-rs/tui/src/bottom_pane/chat_composer/snapshots/codex_tui__bottom_pane__chat_composer__sparkle__tests__shortcut_help_hides_visible_sparkles_without_restarting_their_deadline.snap
@@ -3041,6 +3067,86 @@ index 06e71343a68c04335ad00932b25db0862dee3b92..1234a04bce0ae041333a88a8c47bc2f3
  "                                                                                "
  "                                                                                "
  "› Ask Codex to do anything                                                      "
+diff --git a/codex-rs/tui/src/chatwidget/snapshots/codex_tui__chatwidget__tests__status_modal_overview.snap b/codex-rs/tui/src/chatwidget/snapshots/codex_tui__chatwidget__tests__status_modal_overview.snap
+index e3577ae49a26eeaba1efd23d64174c2a0443a8e9..be7108f019031a4b027a2103400dc0bbf5308211 100644
+--- a/codex-rs/tui/src/chatwidget/snapshots/codex_tui__chatwidget__tests__status_modal_overview.snap
++++ b/codex-rs/tui/src/chatwidget/snapshots/codex_tui__chatwidget__tests__status_modal_overview.snap
+@@ -3,7 +3,7 @@ source: tui/src/chatwidget/tests/status_command_tests.rs
+ expression: "format!(\"Open\\n{open}\\n\\nFirst j or ↓\\n{first}\\n\\nFirst k or ↑\\n{last}\")"
+ ---
+ Open
+-  >_ Session status                                                     vVERSION
++  >_ Session status                                                   vVERSION
+ 
+    Overview   Configuration   Session
+ 
+@@ -16,7 +16,7 @@ Open
+   ←/→ tabs · ↑/↓/j/k select · c copy all · u usage settings · esc close
+ 
+ First j or ↓
+-  >_ Session status                                                     vVERSION
++  >_ Session status                                                   vVERSION
+ 
+    Overview   Configuration   Session
+ 
+@@ -29,7 +29,7 @@ First j or ↓
+   ←/→ tabs · ↑/↓/j/k select · enter copy · c copy all · u usage · esc close
+ 
+ First k or ↑
+-  >_ Session status                                                     vVERSION
++  >_ Session status                                                   vVERSION
+ 
+    Overview   Configuration   Session
+ 
+diff --git a/codex-rs/tui/src/chatwidget/snapshots/codex_tui__chatwidget__tests__status_modal_scrolled_narrow.snap b/codex-rs/tui/src/chatwidget/snapshots/codex_tui__chatwidget__tests__status_modal_scrolled_narrow.snap
+index 33b2a2f60264492fc3975117f3bb1f9c8a61126f..48c19463c0a734ce6ac5d8ff9242568279e6d70c 100644
+--- a/codex-rs/tui/src/chatwidget/snapshots/codex_tui__chatwidget__tests__status_modal_scrolled_narrow.snap
++++ b/codex-rs/tui/src/chatwidget/snapshots/codex_tui__chatwidget__tests__status_modal_scrolled_narrow.snap
+@@ -3,7 +3,7 @@ source: tui/src/chatwidget/tests/status_command_tests.rs
+ expression: "format!(\"Overview\\n{overview}\\n\\nSession\\n{tall}\\n\\nShort, top\\n{top}\\n\\nPage down\\n{middle}\\n\\nEnd\\n{bottom}\").replace(crate::version::CODEX_CLI_VERSION,\n\"VERSION\")"
+ ---
+ Overview
+-  >_ Session status     vVERSION
++  >_ Session status                                                   vVERSION
+ 
+    Overview   Configuration  ›
+ 
+@@ -21,7 +21,7 @@ Overview
+   ←→ ↑/↓/j/k c all u usage esc
+ 
+ Session
+-  >_ Session status     vVERSION
++  >_ Session status                                                   vVERSION
+ 
+   ‹  Configuration   Session
+ 
+@@ -39,7 +39,7 @@ Session
+   ←→ ↑/↓/j/k c all u usage esc
+ 
+ Short, top
+-  >_ Session status     vVERSION
++  >_ Session status                                                   vVERSION
+ 
+   ‹  Configuration   Session
+ › Thread name:  Investigate
+@@ -49,7 +49,7 @@ Short, top
+   ←→ ↑/↓/j/k enter c all u esc
+ 
+ Page down
+-  >_ Session status     vVERSION
++  >_ Session status                                                   vVERSION
+ 
+   ‹  Configuration   Session
+ ›             reconnects and  ↑
+@@ -59,7 +59,7 @@ Page down
+   ←→ ↑/↓/j/k enter c all u esc
+ 
+ End
+-  >_ Session status     vVERSION
++  >_ Session status                                                   vVERSION
+ 
+   ‹  Configuration   Session
+               pending work    ↑
 diff --git a/codex-rs/tui/src/chatwidget/snapshots/codex_tui__chatwidget__tests__status_widget_active.snap b/codex-rs/tui/src/chatwidget/snapshots/codex_tui__chatwidget__tests__status_widget_active.snap
 index 7b89d08f31d03766c6dc2f7376a11d70bbbe23a1..09ba4b8ca40c35967e73b65c629565fba232e793 100644
 --- a/codex-rs/tui/src/chatwidget/snapshots/codex_tui__chatwidget__tests__status_widget_active.snap
@@ -3054,6 +3160,37 @@ index 7b89d08f31d03766c6dc2f7376a11d70bbbe23a1..09ba4b8ca40c35967e73b65c629565fb
  "                                                                                "
  "                                                                                "
  "› Ask Codex to do anything                                                      "
+diff --git a/codex-rs/tui/src/chatwidget/snapshots/codex_tui__chatwidget__tests__stop_hook_retry_working.snap b/codex-rs/tui/src/chatwidget/snapshots/codex_tui__chatwidget__tests__stop_hook_retry_working.snap
+index 1fc83a2c23f026a1ec16b31d1c6e7176734b4cbc..94b637c479e7fbde164e6afc412462309e048463 100644
+--- a/codex-rs/tui/src/chatwidget/snapshots/codex_tui__chatwidget__tests__stop_hook_retry_working.snap
++++ b/codex-rs/tui/src/chatwidget/snapshots/codex_tui__chatwidget__tests__stop_hook_retry_working.snap
+@@ -3,7 +3,7 @@ source: tui/src/chatwidget/tests/status_and_layout.rs
+ expression: "hook_status_frame(&chat, 60)"
+ ---
+ "                                                            "
+-"• Working (0s • esc to interrupt)                           "
++"• Working (0s • esc esc to stop reply)                      "
+ "                                                            "
+ "                                                            "
+ "› Ask Codex to do anything                                  "
+diff --git a/codex-rs/tui/src/chatwidget/snapshots/codex_tui__chatwidget__tests__streaming_interrupt_hint.snap b/codex-rs/tui/src/chatwidget/snapshots/codex_tui__chatwidget__tests__streaming_interrupt_hint.snap
+index 0aba73c58851a81eb4fd7ef09531601c127d26ad..3bcc728b2bcaff85bbb1da72036a78c848880f73 100644
+--- a/codex-rs/tui/src/chatwidget/snapshots/codex_tui__chatwidget__tests__streaming_interrupt_hint.snap
++++ b/codex-rs/tui/src/chatwidget/snapshots/codex_tui__chatwidget__tests__streaming_interrupt_hint.snap
+@@ -2,8 +2,8 @@
+ source: tui/src/chatwidget/tests/status_and_layout.rs
+ expression: "hints.join(\"\\n\")"
+ ---
+-"  esc to interrupt                                          "
+-"  tab to queue message · esc to interrupt                   "
+-"  tab to queue            "
+-"  esc twice to interrupt                        Vim: Insert "
+-"  esc to interrupt                              Vim: Normal "
++"  ? for shortcuts                                           "
++"  tab to queue message                                      "
++"  tab to queue message    "
++"  ? for shortcuts                               Vim: Insert "
++"  ? for shortcuts                               Vim: Normal "
 diff --git a/codex-rs/tui/src/chatwidget/snapshots/codex_tui__chatwidget__tests__unified_exec_begin_restores_working_status.snap b/codex-rs/tui/src/chatwidget/snapshots/codex_tui__chatwidget__tests__unified_exec_begin_restores_working_status.snap
 index c467a02b237e250c00e484ccad860026f4755200..2c409d1e84a81c53f4824ebc0c56e8dbd3356e42 100644
 --- a/codex-rs/tui/src/chatwidget/snapshots/codex_tui__chatwidget__tests__unified_exec_begin_restores_working_status.snap
@@ -3360,6 +3497,34 @@ index 412c5fce8e719263289b06dc07fc4ae0b0aa0473..95571cf50fa2210c41d597bf33ca62d1
      // Forward panic reports through tracing so they appear in the UI status
      // line, but do not swallow the default/color-eyre panic handler.
      // Chain to the previous hook so users still get a rich panic report
+diff --git a/codex-rs/tui/src/snapshots/codex_tui__app__tests__keyboard_pane_widths.snap b/codex-rs/tui/src/snapshots/codex_tui__app__tests__keyboard_pane_widths.snap
+index 358fc3869aa266d63fef581459bbf3e078390e1a..3ab1675b4fab2c80a808ac0ef5af2701a47e0fd1 100644
+--- a/codex-rs/tui/src/snapshots/codex_tui__app__tests__keyboard_pane_widths.snap
++++ b/codex-rs/tui/src/snapshots/codex_tui__app__tests__keyboard_pane_widths.snap
+@@ -20,7 +20,7 @@ Zoomed
+ › xchild draft!
+ 
+   GPT-6.2-Sol default · Agent
+-  tab to queue message · esc to interrupt · Side from main thread · ⌃/ to switch · ⌃c to close
++  tab to queue message · Side from main thread · ⌃/ to switch · ⌃c to close
+ Restored
+ parent-24                                                                                                                                                                                            │ Side chat            ×                                                                         +  ›
+                                                                                                                                                                                                      │• unfinished answer
+@@ -39,7 +39,7 @@ parent-29
+ › xparent draft-!                                                                                                                                                                                    │› xchild draft!
+   second line                                                                                                                                                                                        │
+   GPT-6.2-Sol default                                                                                                                                                                                │  GPT-6.2-Sol default · Agent
+-                                                                                                                                                                                                     │  tab to queue message · esc to interrupt · Side from main thread · ⌃/ to switch · ⌃c to close
++                                                                                                                                                                                                     │  tab to queue message · Side from main thread · ⌃/ to switch · ⌃c to close
+ Equalized
+ parent-24                                                                                          │ Side chat            ×                                                                       +  ›
+                                                                                                    │• unfinished answer
+@@ -58,4 +58,4 @@ parent-29
+ › xparent draft-!                                                                                  │› xchild draft!
+   second line                                                                                      │
+   GPT-6.2-Sol default                                                                              │  GPT-6.2-Sol default · Agent
+-                                                                                                   │  tab to queue message · esc to interrupt · Side from main thread · ⌃/ to switch · ⌃c to close
++                                                                                                   │  tab to queue message · Side from main thread · ⌃/ to switch · ⌃c to close
 diff --git a/codex-rs/tui/src/snapshots/codex_tui__app__tests__side_backtrack_rejection_reports_unavailable_message.snap b/codex-rs/tui/src/snapshots/codex_tui__app__tests__side_backtrack_rejection_reports_unavailable_message.snap
 deleted file mode 100644
 index 841e0c0f59d75f7a5d2114abf3bb32cc6167589a..0000000000000000000000000000000000000000
@@ -3455,7 +3620,7 @@ index ab5d8f258c525d175462c72ea2d2241aefc69c67..103f1d1adecff59471b6a8fb0ada2445
 +Interrupt Turn | unbound | Chat interrupt_turn Interrupt Turn Interrupt the active turn. unbound Default
  Decrease Reasoning Effort | alt-,, shift-down | Chat decrease_reasoning_effort Decrease Reasoning Effort Decrease reasoning effort. alt-,, shift-down Default
 diff --git a/codex-rs/tui/src/snapshots/codex_tui__keymap_setup__tests__keymap_picker_global_chord.snap b/codex-rs/tui/src/snapshots/codex_tui__keymap_setup__tests__keymap_picker_global_chord.snap
-index 978ea6758daced54bef595a839ccc2c18b4810d5..af73f751949c1f81e26bbd02379ca4ca9f8c7ab0 100644
+index 978ea6758daced54bef595a839ccc2c18b4810d5..bf5a4461ecb7d0d21c35c50ea3812e7e6edbffad 100644
 --- a/codex-rs/tui/src/snapshots/codex_tui__keymap_setup__tests__keymap_picker_global_chord.snap
 +++ b/codex-rs/tui/src/snapshots/codex_tui__keymap_setup__tests__keymap_picker_global_chord.snap
 @@ -5,9 +5,9 @@ expression: "render_picker(params, 120)"
@@ -3463,10 +3628,10 @@ index 978ea6758daced54bef595a839ccc2c18b4810d5..af73f751949c1f81e26bbd02379ca4ca
    Keymap
    All configurable shortcuts.
 -  158 actions, 1 customized, 7 unbound.
-+  158 actions, 1 customized, 9 unbound.
++  158 actions, 1 customized, 8 unbound.
  
 -   All   Common   Customized (1)   Unbound (7)   App   Composer   Editor   Vim   Navigation   Agents   Approval      ›
-+   All   Common   Customized (1)   Unbound (9)   App   Composer   Editor   Vim   Navigation   Agents   Approval      ›
++   All   Common   Customized (1)   Unbound (8)   App   Composer   Editor   Vim   Navigation   Agents   Approval      ›
  
    Type to search shortcuts
  
@@ -3575,7 +3740,7 @@ index 0000000000000000000000000000000000000000..e40304cfa128d1d00814b7fc631e8483
 +↓
 +  left/right group · enter edit shortcut · * custom · - unbound · esc close
 diff --git a/codex-rs/tui/src/status/snapshots/codex_tui__status__tests__status_server_auth_not_required.snap b/codex-rs/tui/src/status/snapshots/codex_tui__status__tests__status_server_auth_not_required.snap
-index c19e1d65f570fa72215bd2d07824cea5317996db..508a82ec407a682eacc6c37ffadefef5dcc19f20 100644
+index c19e1d65f570fa72215bd2d07824cea5317996db..ed2f115bc5e7a6e3163b447db76daa0cddeb3e6a 100644
 --- a/codex-rs/tui/src/status/snapshots/codex_tui__status__tests__status_server_auth_not_required.snap
 +++ b/codex-rs/tui/src/status/snapshots/codex_tui__status__tests__status_server_auth_not_required.snap
 @@ -2,7 +2,7 @@
@@ -3583,7 +3748,7 @@ index c19e1d65f570fa72215bd2d07824cea5317996db..508a82ec407a682eacc6c37ffadefef5
  expression: rendered
  ---
 -  >_ OpenAI Codex (v0.0.0)
-+  >_ codEx (v0.0.0)
++  >_ codEx (v0.174.0)
  
    Model:           gpt-5.6-sol (reasoning none, summaries auto)
    Model provider:  server-ollama
@@ -3601,7 +3766,7 @@ index 5f2ae9ef3cf9686ce843bc1bc967142231525326..e4b27b738e6e0a0bb2a0ab8039c3d539
    Visit https://chatgpt.com/settings/usage for up-to-date
    information on rate limits and credits
 diff --git a/codex-rs/tui/src/status/snapshots/codex_tui__status__tests__status_snapshot_cached_limits_hide_credits_without_flag.snap b/codex-rs/tui/src/status/snapshots/codex_tui__status__tests__status_snapshot_cached_limits_hide_credits_without_flag.snap
-index e9c8082a19eb3a93259cf35525a76b84712efbc5..b95fec39a22cac8fbf5eed38c75b85122698b2df 100644
+index e9c8082a19eb3a93259cf35525a76b84712efbc5..e6189a4eb2d4cf41ca88ab0f4fa23e854d3d82df 100644
 --- a/codex-rs/tui/src/status/snapshots/codex_tui__status__tests__status_snapshot_cached_limits_hide_credits_without_flag.snap
 +++ b/codex-rs/tui/src/status/snapshots/codex_tui__status__tests__status_snapshot_cached_limits_hide_credits_without_flag.snap
 @@ -2,7 +2,7 @@
@@ -3609,7 +3774,7 @@ index e9c8082a19eb3a93259cf35525a76b84712efbc5..b95fec39a22cac8fbf5eed38c75b8512
  expression: sanitized
  ---
 -  >_ OpenAI Codex (v0.0.0)
-+  >_ codEx (v0.0.0)
++  >_ codEx (v0.174.0)
  
    Visit https://chatgpt.com/settings/usage for up-to-date
    information on rate limits and credits
@@ -3640,7 +3805,7 @@ index 29a1b46080932473a34dac9945dc5c191e99de4e..31e8d1b00bcae252547a8f6ed42b614a
    Visit https://chatgpt.com/settings/usage for up-to-date
    information on rate limits and credits
 diff --git a/codex-rs/tui/src/status/snapshots/codex_tui__status__tests__status_snapshot_includes_credits_and_limits.snap b/codex-rs/tui/src/status/snapshots/codex_tui__status__tests__status_snapshot_includes_credits_and_limits.snap
-index 75bb54e343ab21af71581a46043afe15624a08c5..faa4343ececd289bb3bb4d2f32f1ea489b7187ea 100644
+index 75bb54e343ab21af71581a46043afe15624a08c5..7d3c5809df46d9c13584fb4f3ba8123a596b1253 100644
 --- a/codex-rs/tui/src/status/snapshots/codex_tui__status__tests__status_snapshot_includes_credits_and_limits.snap
 +++ b/codex-rs/tui/src/status/snapshots/codex_tui__status__tests__status_snapshot_includes_credits_and_limits.snap
 @@ -2,7 +2,7 @@
@@ -3648,12 +3813,12 @@ index 75bb54e343ab21af71581a46043afe15624a08c5..faa4343ececd289bb3bb4d2f32f1ea48
  expression: sanitized
  ---
 -  >_ OpenAI Codex (v0.0.0)
-+  >_ codEx (v0.0.0)
++  >_ codEx (v0.174.0)
  
    Visit https://chatgpt.com/settings/usage for up-to-date
    information on rate limits and credits
 diff --git a/codex-rs/tui/src/status/snapshots/codex_tui__status__tests__status_snapshot_includes_enterprise_monthly_credit_limit.snap b/codex-rs/tui/src/status/snapshots/codex_tui__status__tests__status_snapshot_includes_enterprise_monthly_credit_limit.snap
-index ca64854f084ee7d6f260e791bcb4afb847a6c556..c134728f0d294d18c7f98079087ef8e591dae293 100644
+index ca64854f084ee7d6f260e791bcb4afb847a6c556..272488d369f77f28e6036850ffb19963fe89d782 100644
 --- a/codex-rs/tui/src/status/snapshots/codex_tui__status__tests__status_snapshot_includes_enterprise_monthly_credit_limit.snap
 +++ b/codex-rs/tui/src/status/snapshots/codex_tui__status__tests__status_snapshot_includes_enterprise_monthly_credit_limit.snap
 @@ -2,7 +2,7 @@
@@ -3661,12 +3826,12 @@ index ca64854f084ee7d6f260e791bcb4afb847a6c556..c134728f0d294d18c7f98079087ef8e5
  expression: sanitized
  ---
 -  >_ OpenAI Codex (v0.0.0)
-+  >_ codEx (v0.0.0)
++  >_ codEx (v0.174.0)
  
    Visit https://chatgpt.com/settings/usage for up-to-date
    information on rate limits and credits
 diff --git a/codex-rs/tui/src/status/snapshots/codex_tui__status__tests__status_snapshot_includes_forked_from.snap b/codex-rs/tui/src/status/snapshots/codex_tui__status__tests__status_snapshot_includes_forked_from.snap
-index 4392d3d50948b56e3d1de3bf44f4ad705d5ee858..35e5e49180b6283c60dae0ebc8a3b7a943de59e0 100644
+index 4392d3d50948b56e3d1de3bf44f4ad705d5ee858..c08b4d8919da4f7eebd091df26d6db8c96ecafd1 100644
 --- a/codex-rs/tui/src/status/snapshots/codex_tui__status__tests__status_snapshot_includes_forked_from.snap
 +++ b/codex-rs/tui/src/status/snapshots/codex_tui__status__tests__status_snapshot_includes_forked_from.snap
 @@ -2,7 +2,7 @@
@@ -3674,12 +3839,12 @@ index 4392d3d50948b56e3d1de3bf44f4ad705d5ee858..35e5e49180b6283c60dae0ebc8a3b7a9
  expression: sanitized
  ---
 -  >_ OpenAI Codex (v0.0.0)
-+  >_ codEx (v0.0.0)
++  >_ codEx (v0.174.0)
  
    Visit https://chatgpt.com/settings/usage for up-to-date
    information on rate limits and credits
 diff --git a/codex-rs/tui/src/status/snapshots/codex_tui__status__tests__status_snapshot_includes_monthly_limit.snap b/codex-rs/tui/src/status/snapshots/codex_tui__status__tests__status_snapshot_includes_monthly_limit.snap
-index 6bec06a285e0a7e06652dac3a42ca60bd21f2bbf..748987e31bfbe3b17e9bfa3537b2b8eb5f510519 100644
+index 6bec06a285e0a7e06652dac3a42ca60bd21f2bbf..ba58af97d6a6d5dd52e9d2ac4f4e4f68dc8c7b0a 100644
 --- a/codex-rs/tui/src/status/snapshots/codex_tui__status__tests__status_snapshot_includes_monthly_limit.snap
 +++ b/codex-rs/tui/src/status/snapshots/codex_tui__status__tests__status_snapshot_includes_monthly_limit.snap
 @@ -2,7 +2,7 @@
@@ -3687,12 +3852,12 @@ index 6bec06a285e0a7e06652dac3a42ca60bd21f2bbf..748987e31bfbe3b17e9bfa3537b2b8eb
  expression: sanitized
  ---
 -  >_ OpenAI Codex (v0.0.0)
-+  >_ codEx (v0.0.0)
++  >_ codEx (v0.174.0)
  
    Visit https://chatgpt.com/settings/usage for up-to-date
    information on rate limits and credits
 diff --git a/codex-rs/tui/src/status/snapshots/codex_tui__status__tests__status_snapshot_includes_reasoning_details.snap b/codex-rs/tui/src/status/snapshots/codex_tui__status__tests__status_snapshot_includes_reasoning_details.snap
-index bac7856e4bb1d3d6886223be94aba7dbd96dd982..28aadf35b40f1529012f8f3537a835289f60943e 100644
+index bac7856e4bb1d3d6886223be94aba7dbd96dd982..320558173a0928c309a73eb3328f0077e7fc6e46 100644
 --- a/codex-rs/tui/src/status/snapshots/codex_tui__status__tests__status_snapshot_includes_reasoning_details.snap
 +++ b/codex-rs/tui/src/status/snapshots/codex_tui__status__tests__status_snapshot_includes_reasoning_details.snap
 @@ -2,7 +2,7 @@
@@ -3700,7 +3865,7 @@ index bac7856e4bb1d3d6886223be94aba7dbd96dd982..28aadf35b40f1529012f8f3537a83528
  expression: sanitized
  ---
 -  >_ OpenAI Codex (v0.0.0)
-+  >_ codEx (v0.0.0)
++  >_ codEx (v0.174.0)
  
    Visit https://chatgpt.com/settings/usage for up-to-date
    information on rate limits and credits
@@ -3744,7 +3909,7 @@ index d562f7518afa2e4ee4410318f8c21adb77a8e10f..739935e6ca521da6752743e67058337d
    Visit https://chatgpt.com/settings/usage for up-to-date
    information on rate limits and credits
 diff --git a/codex-rs/tui/src/status/snapshots/codex_tui__status__tests__status_snapshot_shows_active_user_defined_profile.snap b/codex-rs/tui/src/status/snapshots/codex_tui__status__tests__status_snapshot_shows_active_user_defined_profile.snap
-index 5458c2b88af0e5c3a339d4b0c7e50a775817d189..3ee65f14b83f253ea15543295a073db92233bef6 100644
+index 5458c2b88af0e5c3a339d4b0c7e50a775817d189..f6553f49d65beef144f85a9e422912b53c2d43a1 100644
 --- a/codex-rs/tui/src/status/snapshots/codex_tui__status__tests__status_snapshot_shows_active_user_defined_profile.snap
 +++ b/codex-rs/tui/src/status/snapshots/codex_tui__status__tests__status_snapshot_shows_active_user_defined_profile.snap
 @@ -2,7 +2,7 @@
@@ -3752,12 +3917,12 @@ index 5458c2b88af0e5c3a339d4b0c7e50a775817d189..3ee65f14b83f253ea15543295a073db9
  expression: sanitized
  ---
 -  >_ OpenAI Codex (v0.0.0)
-+  >_ codEx (v0.0.0)
++  >_ codEx (v0.174.0)
  
    Visit https://chatgpt.com/settings/usage for up-to-date
    information on rate limits and credits
 diff --git a/codex-rs/tui/src/status/snapshots/codex_tui__status__tests__status_snapshot_shows_auto_review_permissions.snap b/codex-rs/tui/src/status/snapshots/codex_tui__status__tests__status_snapshot_shows_auto_review_permissions.snap
-index e46e0003a4ccb9b6c6e3fdd9078ae1eb7805a250..4ca1377ce942479593bfb6a9e413e4be27ae5991 100644
+index e46e0003a4ccb9b6c6e3fdd9078ae1eb7805a250..a26765a8e57122e2c06ffbbdc16fa65ad75c46ed 100644
 --- a/codex-rs/tui/src/status/snapshots/codex_tui__status__tests__status_snapshot_shows_auto_review_permissions.snap
 +++ b/codex-rs/tui/src/status/snapshots/codex_tui__status__tests__status_snapshot_shows_auto_review_permissions.snap
 @@ -2,7 +2,7 @@
@@ -3765,12 +3930,12 @@ index e46e0003a4ccb9b6c6e3fdd9078ae1eb7805a250..4ca1377ce942479593bfb6a9e413e4be
  expression: sanitized
  ---
 -  >_ OpenAI Codex (v0.0.0)
-+  >_ codEx (v0.0.0)
++  >_ codEx (v0.174.0)
  
    Visit https://chatgpt.com/settings/usage for up-to-date
    information on rate limits and credits
 diff --git a/codex-rs/tui/src/status/snapshots/codex_tui__status__tests__status_snapshot_shows_chatgpt_plan_without_email.snap b/codex-rs/tui/src/status/snapshots/codex_tui__status__tests__status_snapshot_shows_chatgpt_plan_without_email.snap
-index d1a18af5e9de644f31887799bbdeaba023667472..b4f919c12c504f048adf095ffd01870bd1cbcc54 100644
+index d1a18af5e9de644f31887799bbdeaba023667472..045b9c08b3ede51a087edbd1affbf6a69925a982 100644
 --- a/codex-rs/tui/src/status/snapshots/codex_tui__status__tests__status_snapshot_shows_chatgpt_plan_without_email.snap
 +++ b/codex-rs/tui/src/status/snapshots/codex_tui__status__tests__status_snapshot_shows_chatgpt_plan_without_email.snap
 @@ -2,7 +2,7 @@
@@ -3778,12 +3943,12 @@ index d1a18af5e9de644f31887799bbdeaba023667472..b4f919c12c504f048adf095ffd01870b
  expression: sanitized
  ---
 -  >_ OpenAI Codex (v0.0.0)
-+  >_ codEx (v0.0.0)
++  >_ codEx (v0.174.0)
  
    Visit https://chatgpt.com/settings/usage for up-to-date
    information on rate limits and credits
 diff --git a/codex-rs/tui/src/status/snapshots/codex_tui__status__tests__status_snapshot_shows_missing_limits_message.snap b/codex-rs/tui/src/status/snapshots/codex_tui__status__tests__status_snapshot_shows_missing_limits_message.snap
-index 6273cb3aa55940a3498818cde2ba87c1a776d39a..aa4c9d19e72626b615e8928bcade9607f8943e60 100644
+index 6273cb3aa55940a3498818cde2ba87c1a776d39a..3a1afa1c08971801847196d55d655828e9f506ff 100644
 --- a/codex-rs/tui/src/status/snapshots/codex_tui__status__tests__status_snapshot_shows_missing_limits_message.snap
 +++ b/codex-rs/tui/src/status/snapshots/codex_tui__status__tests__status_snapshot_shows_missing_limits_message.snap
 @@ -2,7 +2,7 @@
@@ -3791,12 +3956,12 @@ index 6273cb3aa55940a3498818cde2ba87c1a776d39a..aa4c9d19e72626b615e8928bcade9607
  expression: sanitized
  ---
 -  >_ OpenAI Codex (v0.0.0)
-+  >_ codEx (v0.0.0)
++  >_ codEx (v0.174.0)
  
    Visit https://chatgpt.com/settings/usage for up-to-date
    information on rate limits and credits
 diff --git a/codex-rs/tui/src/status/snapshots/codex_tui__status__tests__status_snapshot_shows_refreshing_limits_notice.snap b/codex-rs/tui/src/status/snapshots/codex_tui__status__tests__status_snapshot_shows_refreshing_limits_notice.snap
-index 8ba83b932d754b3e8311a615e3562bedd3fd07d1..8fe8bbe6bdd7131194bf658123ca8b226ed1bd43 100644
+index 8ba83b932d754b3e8311a615e3562bedd3fd07d1..9d390eb4f7df09f06d2dcdf615443acce6c188a7 100644
 --- a/codex-rs/tui/src/status/snapshots/codex_tui__status__tests__status_snapshot_shows_refreshing_limits_notice.snap
 +++ b/codex-rs/tui/src/status/snapshots/codex_tui__status__tests__status_snapshot_shows_refreshing_limits_notice.snap
 @@ -2,7 +2,7 @@
@@ -3804,12 +3969,12 @@ index 8ba83b932d754b3e8311a615e3562bedd3fd07d1..8fe8bbe6bdd7131194bf658123ca8b22
  expression: sanitized
  ---
 -  >_ OpenAI Codex (v0.0.0)
-+  >_ codEx (v0.0.0)
++  >_ codEx (v0.174.0)
  
    Visit https://chatgpt.com/settings/usage for up-to-date
    information on rate limits and credits
 diff --git a/codex-rs/tui/src/status/snapshots/codex_tui__status__tests__status_snapshot_shows_stale_limits_message.snap b/codex-rs/tui/src/status/snapshots/codex_tui__status__tests__status_snapshot_shows_stale_limits_message.snap
-index eeda71edc4b45158d34871f53894a7dacf3c19e7..b673e1f8d14ea3d15865165ecf9db0246328de09 100644
+index eeda71edc4b45158d34871f53894a7dacf3c19e7..64f009816bfce3a46fc5a35b9c58b50c3b338bd1 100644
 --- a/codex-rs/tui/src/status/snapshots/codex_tui__status__tests__status_snapshot_shows_stale_limits_message.snap
 +++ b/codex-rs/tui/src/status/snapshots/codex_tui__status__tests__status_snapshot_shows_stale_limits_message.snap
 @@ -2,7 +2,7 @@
@@ -3817,12 +3982,12 @@ index eeda71edc4b45158d34871f53894a7dacf3c19e7..b673e1f8d14ea3d15865165ecf9db024
  expression: sanitized
  ---
 -  >_ OpenAI Codex (v0.0.0)
-+  >_ codEx (v0.0.0)
++  >_ codEx (v0.174.0)
  
    Visit https://chatgpt.com/settings/usage for up-to-date
    information on rate limits and credits
 diff --git a/codex-rs/tui/src/status/snapshots/codex_tui__status__tests__status_snapshot_shows_unavailable_limits_message.snap b/codex-rs/tui/src/status/snapshots/codex_tui__status__tests__status_snapshot_shows_unavailable_limits_message.snap
-index 7a91295ca24f36dac55c6d4300707664b0dcfde2..2e2fd6616d6d9336b6f8ddffc813d3d0f5070fbc 100644
+index 7a91295ca24f36dac55c6d4300707664b0dcfde2..ff3fd57d64b2ebd20f512ba052e8b75858caa1d5 100644
 --- a/codex-rs/tui/src/status/snapshots/codex_tui__status__tests__status_snapshot_shows_unavailable_limits_message.snap
 +++ b/codex-rs/tui/src/status/snapshots/codex_tui__status__tests__status_snapshot_shows_unavailable_limits_message.snap
 @@ -2,7 +2,7 @@
@@ -3830,7 +3995,7 @@ index 7a91295ca24f36dac55c6d4300707664b0dcfde2..2e2fd6616d6d9336b6f8ddffc813d3d0
  expression: sanitized
  ---
 -  >_ OpenAI Codex (v0.0.0)
-+  >_ codEx (v0.0.0)
++  >_ codEx (v0.174.0)
  
    Visit https://chatgpt.com/settings/usage for up-to-date
    information on rate limits and credits
@@ -3861,7 +4026,7 @@ index 0000000000000000000000000000000000000000..951a71e2d08899afe6ba98997efaa520
 +  Context window:  100% left (750 used / 272K)
 +  Limits:          not available for this account
 diff --git a/codex-rs/tui/src/status/snapshots/codex_tui__status__tests__status_snapshot_truncates_halfwidth_kana_in_narrow_terminal.snap b/codex-rs/tui/src/status/snapshots/codex_tui__status__tests__status_snapshot_truncates_halfwidth_kana_in_narrow_terminal.snap
-index 404e61cf78d831d6d64e010bb520010abeed3c36..26269bc245394dcfaa2d59f99373f2c7b7ca1c7d 100644
+index 404e61cf78d831d6d64e010bb520010abeed3c36..487e8c1439b34309d9026736ca900a373f27e82f 100644
 --- a/codex-rs/tui/src/status/snapshots/codex_tui__status__tests__status_snapshot_truncates_halfwidth_kana_in_narrow_terminal.snap
 +++ b/codex-rs/tui/src/status/snapshots/codex_tui__status__tests__status_snapshot_truncates_halfwidth_kana_in_narrow_terminal.snap
 @@ -2,7 +2,7 @@
@@ -3869,12 +4034,12 @@ index 404e61cf78d831d6d64e010bb520010abeed3c36..26269bc245394dcfaa2d59f99373f2c7
  expression: sanitized
  ---
 -  >_ OpenAI Codex (v0.0.0)
-+  >_ codEx (v0.0.0)
++  >_ codEx (v0.174.0)
  
    Visit https://chatgpt.com/settings/usage
    for up-to-date
 diff --git a/codex-rs/tui/src/status/snapshots/codex_tui__status__tests__status_snapshot_truncates_in_narrow_terminal.snap b/codex-rs/tui/src/status/snapshots/codex_tui__status__tests__status_snapshot_truncates_in_narrow_terminal.snap
-index c57faf1f93e192b23c16901248a52c63456d944d..1f91607b03a9bd58a362c84024e20f72b4278811 100644
+index c57faf1f93e192b23c16901248a52c63456d944d..db03508b8d99e635d8979513479e58035798a41a 100644
 --- a/codex-rs/tui/src/status/snapshots/codex_tui__status__tests__status_snapshot_truncates_in_narrow_terminal.snap
 +++ b/codex-rs/tui/src/status/snapshots/codex_tui__status__tests__status_snapshot_truncates_in_narrow_terminal.snap
 @@ -2,7 +2,7 @@
@@ -3882,12 +4047,12 @@ index c57faf1f93e192b23c16901248a52c63456d944d..1f91607b03a9bd58a362c84024e20f72
  expression: sanitized
  ---
 -  >_ OpenAI Codex (v0.0.0)
-+  >_ codEx (v0.0.0)
++  >_ codEx (v0.174.0)
  
    Visit https://chatgpt.com/settings/usage for up-to-date
    information on rate limits and credits
 diff --git a/codex-rs/tui/src/status/snapshots/codex_tui__status__tests__status_snapshot_uses_default_reasoning_when_config_empty.snap b/codex-rs/tui/src/status/snapshots/codex_tui__status__tests__status_snapshot_uses_default_reasoning_when_config_empty.snap
-index ab8dfc127aed971481c9373d781bf6276c9aca92..87c041d6c60b3cbc234b7bde42887d4a1b1dbbda 100644
+index ab8dfc127aed971481c9373d781bf6276c9aca92..fc3d96e7b09b1e7b6b7f5ebad5aab7b7b96d1396 100644
 --- a/codex-rs/tui/src/status/snapshots/codex_tui__status__tests__status_snapshot_uses_default_reasoning_when_config_empty.snap
 +++ b/codex-rs/tui/src/status/snapshots/codex_tui__status__tests__status_snapshot_uses_default_reasoning_when_config_empty.snap
 @@ -2,7 +2,7 @@
@@ -3895,12 +4060,12 @@ index ab8dfc127aed971481c9373d781bf6276c9aca92..87c041d6c60b3cbc234b7bde42887d4a
  expression: sanitized
  ---
 -  >_ OpenAI Codex (v0.0.0)
-+  >_ codEx (v0.0.0)
++  >_ codEx (v0.174.0)
  
    Visit https://chatgpt.com/settings/usage for up-to-date
    information on rate limits and credits
 diff --git a/codex-rs/tui/src/status/snapshots/codex_tui__status__tests__status_snapshot_uses_generic_limit_labels_for_unsupported_windows.snap b/codex-rs/tui/src/status/snapshots/codex_tui__status__tests__status_snapshot_uses_generic_limit_labels_for_unsupported_windows.snap
-index 049fde6d775e1865f57e206eab2dfbd566d0e63b..a7d286e78e1b5561ff31366d3a45d1152a857deb 100644
+index 049fde6d775e1865f57e206eab2dfbd566d0e63b..ddc28d26a6f088ccb9b1212e05ee060814793468 100644
 --- a/codex-rs/tui/src/status/snapshots/codex_tui__status__tests__status_snapshot_uses_generic_limit_labels_for_unsupported_windows.snap
 +++ b/codex-rs/tui/src/status/snapshots/codex_tui__status__tests__status_snapshot_uses_generic_limit_labels_for_unsupported_windows.snap
 @@ -2,7 +2,7 @@
@@ -3908,7 +4073,7 @@ index 049fde6d775e1865f57e206eab2dfbd566d0e63b..a7d286e78e1b5561ff31366d3a45d115
  expression: sanitized
  ---
 -  >_ OpenAI Codex (v0.0.0)
-+  >_ codEx (v0.0.0)
++  >_ codEx (v0.174.0)
  
    Visit https://chatgpt.com/settings/usage for up-to-date
    information on rate limits and credits
@@ -3960,3 +4125,20 @@ index e3675ff4950ac4db3e1bca821f7e50226d8583bf..fc951ccdf90dd006df89d7921fca0256
          } else {
              spans.push(format!("({pretty_elapsed})").dim());
          }
+diff --git a/codex-rs/tui/src/tooltips/snapshots/codex_tui__tooltips__keybinding_tests__configured_shortcut_tips_render_at_narrow_width.snap b/codex-rs/tui/src/tooltips/snapshots/codex_tui__tooltips__keybinding_tests__configured_shortcut_tips_render_at_narrow_width.snap
+index f816904882d8f7dc45d7fb206b403e861fe2fdb1..69717af1fbb84fd7f656edf7c623a003936df2cc 100644
+--- a/codex-rs/tui/src/tooltips/snapshots/codex_tui__tooltips__keybinding_tests__configured_shortcut_tips_render_at_narrow_width.snap
++++ b/codex-rs/tui/src/tooltips/snapshots/codex_tui__tooltips__keybinding_tests__configured_shortcut_tips_render_at_narrow_width.snap
+@@ -140,9 +140,9 @@ Line::default()
+ Line::from_iter([Span::from("Tip:").fg(Color::Reset).bold(), Span::from(" Start a message with "), Span::from("/").fg(Color::Rgb(166, 227, 161)), Span::from(" to")])
+ Line::from("autocomplete slash commands.")
+ Line::default()
+-Line::from_iter([Span::from("Tip:").fg(Color::Reset).bold(), Span::from(" In the main chat, type "), Span::from("Esc Esc").fg(Color::Rgb(166, 227, 161)), Span::from(" from")])
+-Line::from("an empty, idle composer to browse and")
+-Line::from("edit your past turns.")
++Line::from_iter([Span::from("Tip:").fg(Color::Reset).bold(), Span::from(" Press "), Span::from("Esc Esc").fg(Color::Rgb(166, 227, 161)), Span::from(" to stop a running")])
++Line::from_iter([Span::from("reply; a single "), Span::from("Esc").fg(Color::Rgb(166, 227, 161)), Span::from(" in the main chat")])
++Line::from("does nothing.")
+ Line::default()
+ Line::from_iter([Span::from("Tip:").fg(Color::Reset).bold(), Span::from(" Codex supports key chords. When you")])
+ Line::from_iter([Span::from("see a keybind with a space like "), Span::from("a b").fg(Color::Rgb(166, 227, 161)), Span::from(", it")])

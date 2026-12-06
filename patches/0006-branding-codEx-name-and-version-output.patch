@@ -1,4 +1,4 @@
-From 451433195d3a7d01aa407f0bfb8b6ae5c6dd74c8 Mon Sep 17 00:00:00 2001
+From fb9310402c9711d59238e1ad1990eab349a7b616 Mon Sep 17 00:00:00 2001
 From: ref <ref@localhost>
 Date: Sat, 3 Oct 2026 03:22:34 +0000
 Subject: branding: codEx name and version output
@@ -107,7 +107,7 @@ index ba6071ba88d4e15632d9ff42702bdbf42bd38afb..5ee621043e5ff6afd41df4799fca9906
      ));
  }
 diff --git a/codex-rs/tui/src/app/snapshots/codex_tui__app__owned_transcript__empty_state_animation_tests__fresh_thread_header.snap b/codex-rs/tui/src/app/snapshots/codex_tui__app__owned_transcript__empty_state_animation_tests__fresh_thread_header.snap
-index 789d6e4bda5306a29a152bb46f1b450ca822fede..6e5e0148172bcc1f33d8a823473bf033bc08b3b0 100644
+index 789d6e4bda5306a29a152bb46f1b450ca822fede..7f5a12b84b4ae247ae2660bb61ce6ea5c97ee53c 100644
 --- a/codex-rs/tui/src/app/snapshots/codex_tui__app__owned_transcript__empty_state_animation_tests__fresh_thread_header.snap
 +++ b/codex-rs/tui/src/app/snapshots/codex_tui__app__owned_transcript__empty_state_animation_tests__fresh_thread_header.snap
 @@ -4,7 +4,7 @@ expression: "format!(\"enabled:\\n{}\\n---\\ndisabled:\\n{}\", text(after), text
@@ -115,7 +115,7 @@ index 789d6e4bda5306a29a152bb46f1b450ca822fede..6e5e0148172bcc1f33d8a823473bf033
  enabled:
  
 -  >_ OpenAI Codex (v0.0.0)
-+  >_ codEx (v0.172.0)
++  >_ codEx (v0.174.0)
       /tmp/project
  
  
@@ -124,12 +124,12 @@ index 789d6e4bda5306a29a152bb46f1b450ca822fede..6e5e0148172bcc1f33d8a823473bf033
  disabled:
  
 -  >_ OpenAI Codex (v0.0.0)
-+  >_ codEx (v0.172.0)
++  >_ codEx (v0.174.0)
       /tmp/project
  
  
 diff --git a/codex-rs/tui/src/app/snapshots/codex_tui__app__sidebar_subagents__status__tests__watch_only_subagent.snap b/codex-rs/tui/src/app/snapshots/codex_tui__app__sidebar_subagents__status__tests__watch_only_subagent.snap
-index dd175843d2ecdbd22ef35f18e7281033e0ae72b5..1c9b2db25a61f75a2862fc641f8c5d3a56410b65 100644
+index dd175843d2ecdbd22ef35f18e7281033e0ae72b5..89c36ef4e2d7b211671d43f3fafaab61ee8a103b 100644
 --- a/codex-rs/tui/src/app/snapshots/codex_tui__app__sidebar_subagents__status__tests__watch_only_subagent.snap
 +++ b/codex-rs/tui/src/app/snapshots/codex_tui__app__sidebar_subagents__status__tests__watch_only_subagent.snap
 @@ -3,9 +3,9 @@ source: tui/src/app/sidebar_agent_status_tests.rs
@@ -137,15 +137,15 @@ index dd175843d2ecdbd22ef35f18e7281033e0ae72b5..1c9b2db25a61f75a2862fc641f8c5d3a
  ---
                                                                                                                         │ reviewer      ×                                      +  ›
 -  >_ OpenAI Codex (v0.0.0)                                                                                             │esc back to agents · Watch only
-+  >_ codEx (v0.0.0)                                                                                             │esc back to agents · Watch only
++  >_ codEx (v0.174.0)                                                                                             │esc back to agents · Watch only
       /tmp/project                                                                                                      │
 -                                                                                                                       │  >_ OpenAI Codex (v0.0.0)
-+                                                                                                                       │  >_ codEx (v0.0.0)
++                                                                                                                       │  >_ codEx (v0.174.0)
    To get started, describe a task or try one of these commands:                                                        │     /
                                                                                                                         │
    /init - create an AGENTS.md file with instructions for Codex                                                         │
 diff --git a/codex-rs/tui/src/app/snapshots/codex_tui__app__tests__app_server_thread_replacement_clears_previous_transcript_before_replay-2.snap b/codex-rs/tui/src/app/snapshots/codex_tui__app__tests__app_server_thread_replacement_clears_previous_transcript_before_replay-2.snap
-index 8aa1bca71b37199ea5aa9956871c68de2b0c1dc5..e46b562da882a578bc28369e37504476ee5b6f6a 100644
+index 8aa1bca71b37199ea5aa9956871c68de2b0c1dc5..e189e63674d91c764443565e2872ca7e780d8c8d 100644
 --- a/codex-rs/tui/src/app/snapshots/codex_tui__app__tests__app_server_thread_replacement_clears_previous_transcript_before_replay-2.snap
 +++ b/codex-rs/tui/src/app/snapshots/codex_tui__app__tests__app_server_thread_replacement_clears_previous_transcript_before_replay-2.snap
 @@ -1,10 +1,9 @@
@@ -156,7 +156,7 @@ index 8aa1bca71b37199ea5aa9956871c68de2b0c1dc5..e46b562da882a578bc28369e37504476
  ---
  
 -  >_ OpenAI Codex (v0.0.0)
-+  >_ codEx (v0.172.0)
++  >_ codEx (v0.174.0)
       <thread cwd>
  
  
@@ -242,7 +242,7 @@ index 127b8d8002fcd46be47f4a96ed4c70bca741cd95..e5886fbd0f5c8954c839ecccc4d8a6af
  
  › draft during startup
 diff --git a/codex-rs/tui/src/app/tests/snapshots/codex_tui__app__tests__navigation_reconnect__daemon_command_center_vanished_rename.snap b/codex-rs/tui/src/app/tests/snapshots/codex_tui__app__tests__navigation_reconnect__daemon_command_center_vanished_rename.snap
-index 3920475b4060c76d4e17c1c72a7cfdec4c32239b..32f238c2ec50ee0d078dd581a34579b2f64647fc 100644
+index 3920475b4060c76d4e17c1c72a7cfdec4c32239b..27f8dcc2d18210f58d9ae4e0dd2b7d136f164fa4 100644
 --- a/codex-rs/tui/src/app/tests/snapshots/codex_tui__app__tests__navigation_reconnect__daemon_command_center_vanished_rename.snap
 +++ b/codex-rs/tui/src/app/tests/snapshots/codex_tui__app__tests__navigation_reconnect__daemon_command_center_vanished_rename.snap
 @@ -25,4 +25,4 @@ expression: "render_bottom_popup(&app.chat_widget, 100)"
@@ -250,9 +250,9 @@ index 3920475b4060c76d4e17c1c72a7cfdec4c32239b..32f238c2ec50ee0d078dd581a34579b2
                                                            │
                                                            │
 -  Service v2.0.0 ≠ Codex CLI v0.0.0 · /daemon
-+  ? help  esc back  ↑/↓ move  enter open  n new
++  ? help · esc back · ↑/↓ move · enter open · n new
 diff --git a/codex-rs/tui/src/app/tests/snapshots/codex_tui__app__tests__realtime_requests__voice_buffered_replay_reconciles_captions.snap b/codex-rs/tui/src/app/tests/snapshots/codex_tui__app__tests__realtime_requests__voice_buffered_replay_reconciles_captions.snap
-index ab3a8c84c9889e61267bb7d72e9963311b8e434f..79749d3c9464a3fe416ba83decaf54ca643ad296 100644
+index ab3a8c84c9889e61267bb7d72e9963311b8e434f..73e45adf2be5f0e8670eb27d040ae358997ae572 100644
 --- a/codex-rs/tui/src/app/tests/snapshots/codex_tui__app__tests__realtime_requests__voice_buffered_replay_reconciles_captions.snap
 +++ b/codex-rs/tui/src/app/tests/snapshots/codex_tui__app__tests__realtime_requests__voice_buffered_replay_reconciles_captions.snap
 @@ -1,10 +1,9 @@
@@ -263,12 +263,12 @@ index ab3a8c84c9889e61267bb7d72e9963311b8e434f..79749d3c9464a3fe416ba83decaf54ca
  ---
  
 -  >_ OpenAI Codex (v0.0.0)
-+  >_ codEx (v0.172.0)
++  >_ codEx (v0.174.0)
       /tmp/project
  
    To get started, describe a task or try one of these commands:
 diff --git a/codex-rs/tui/src/app/tests/snapshots/codex_tui__app__tests__realtime_requests__voice_completed_after_thread_switch.snap b/codex-rs/tui/src/app/tests/snapshots/codex_tui__app__tests__realtime_requests__voice_completed_after_thread_switch.snap
-index 2ecde209a27287959623a364d840c412cc3b3022..210cf07f466b7b15e6d0ad99d2a75cb1cbbffb95 100644
+index 2ecde209a27287959623a364d840c412cc3b3022..6ca9e4b554ef1a92e43c654edc20b065a71602f1 100644
 --- a/codex-rs/tui/src/app/tests/snapshots/codex_tui__app__tests__realtime_requests__voice_completed_after_thread_switch.snap
 +++ b/codex-rs/tui/src/app/tests/snapshots/codex_tui__app__tests__realtime_requests__voice_completed_after_thread_switch.snap
 @@ -1,10 +1,9 @@
@@ -279,12 +279,12 @@ index 2ecde209a27287959623a364d840c412cc3b3022..210cf07f466b7b15e6d0ad99d2a75cb1
  ---
  
 -  >_ OpenAI Codex (v0.0.0)
-+  >_ codEx (v0.172.0)
++  >_ codEx (v0.174.0)
       /tmp/project
  
    To get started, describe a task or try one of these commands:
 diff --git a/codex-rs/tui/src/app/tests/snapshots/codex_tui__app__tests__realtime_requests__voice_partial_completed_after_thread_switch.snap b/codex-rs/tui/src/app/tests/snapshots/codex_tui__app__tests__realtime_requests__voice_partial_completed_after_thread_switch.snap
-index 2cee857aa849a64025fd80eb45bb38a973c962bf..dd78ea9bc530508b5b5f61e5757904b49a3e43e2 100644
+index 2cee857aa849a64025fd80eb45bb38a973c962bf..be56f881481f2ce46811daf3228304f23faa54e7 100644
 --- a/codex-rs/tui/src/app/tests/snapshots/codex_tui__app__tests__realtime_requests__voice_partial_completed_after_thread_switch.snap
 +++ b/codex-rs/tui/src/app/tests/snapshots/codex_tui__app__tests__realtime_requests__voice_partial_completed_after_thread_switch.snap
 @@ -16,7 +16,7 @@ Restored owner:
@@ -292,12 +292,12 @@ index 2cee857aa849a64025fd80eb45bb38a973c962bf..dd78ea9bc530508b5b5f61e5757904b4
    ? for shortcuts
  
 -  >_ OpenAI Codex (v0.0.0)
-+  >_ codEx (v0.172.0)
++  >_ codEx (v0.174.0)
       /tmp/project
  
    To get started, describe a task or try one of these commands:
 diff --git a/codex-rs/tui/src/app/tests/snapshots/codex_tui__app__tests__realtime_requests__voice_replay_reconciles_matching_captions.snap b/codex-rs/tui/src/app/tests/snapshots/codex_tui__app__tests__realtime_requests__voice_replay_reconciles_matching_captions.snap
-index 0dfd7333b6acd684d1881dd432fc4f137126b7b0..2d25f4b346122caabdba07121733f134054cbd11 100644
+index 0dfd7333b6acd684d1881dd432fc4f137126b7b0..77201647430957c325b62414a1699746de185b05 100644
 --- a/codex-rs/tui/src/app/tests/snapshots/codex_tui__app__tests__realtime_requests__voice_replay_reconciles_matching_captions.snap
 +++ b/codex-rs/tui/src/app/tests/snapshots/codex_tui__app__tests__realtime_requests__voice_replay_reconciles_matching_captions.snap
 @@ -1,10 +1,9 @@
@@ -308,12 +308,12 @@ index 0dfd7333b6acd684d1881dd432fc4f137126b7b0..2d25f4b346122caabdba07121733f134
  ---
  
 -  >_ OpenAI Codex (v0.0.0)
-+  >_ codEx (v0.172.0)
++  >_ codEx (v0.174.0)
       /tmp/project
  
    To get started, describe a task or try one of these commands:
 diff --git a/codex-rs/tui/src/app/tests/snapshots/codex_tui__app__tests__session_lifecycle_requests__new_session_tests__widget_replacement_preserves_mention_usage_with_history_disabled.snap b/codex-rs/tui/src/app/tests/snapshots/codex_tui__app__tests__session_lifecycle_requests__new_session_tests__widget_replacement_preserves_mention_usage_with_history_disabled.snap
-index 6a47bf2b72c15db36e55aa7f626b9ad94828bbbd..c3810a2211c53503c14d6594ff0e425d00d9ebed 100644
+index 6a47bf2b72c15db36e55aa7f626b9ad94828bbbd..c4da706ef4aeef2ed2975f7ea7efc63caa3f34a6 100644
 --- a/codex-rs/tui/src/app/tests/snapshots/codex_tui__app__tests__session_lifecycle_requests__new_session_tests__widget_replacement_preserves_mention_usage_with_history_disabled.snap
 +++ b/codex-rs/tui/src/app/tests/snapshots/codex_tui__app__tests__session_lifecycle_requests__new_session_tests__widget_replacement_preserves_mention_usage_with_history_disabled.snap
 @@ -2,7 +2,7 @@
@@ -321,12 +321,12 @@ index 6a47bf2b72c15db36e55aa7f626b9ad94828bbbd..c3810a2211c53503c14d6594ff0e425d
  expression: "normalize_snapshot_paths(render_bottom_popup(&app.chat_widget, 80))"
  ---
 -  >_ OpenAI Codex (v0.0.0)
-+  >_ codEx (v0.172.0)
++  >_ codEx (v0.174.0)
       /tmp/project
  
  
 diff --git a/codex-rs/tui/src/app/tests/snapshots/codex_tui__app__tests__startup_frame_tests__startup_tip_in_transcript.snap b/codex-rs/tui/src/app/tests/snapshots/codex_tui__app__tests__startup_frame_tests__startup_tip_in_transcript.snap
-index d39259c65be3070205536c1f6403d9778501c83e..d2845030b1b9bc07cac8b255b4f8e95c438c7e60 100644
+index d39259c65be3070205536c1f6403d9778501c83e..08c9ceb32795a97b7cb8037cc689c0b4d6981fef 100644
 --- a/codex-rs/tui/src/app/tests/snapshots/codex_tui__app__tests__startup_frame_tests__startup_tip_in_transcript.snap
 +++ b/codex-rs/tui/src/app/tests/snapshots/codex_tui__app__tests__startup_frame_tests__startup_tip_in_transcript.snap
 @@ -4,7 +4,7 @@ expression: "normalize_snapshot_paths(normalize_agent_center_snapshot(snapshots.
@@ -334,7 +334,7 @@ index d39259c65be3070205536c1f6403d9778501c83e..d2845030b1b9bc07cac8b255b4f8e95c
  80 columns
  
 -  >_ OpenAI Codex (v0.0.0)
-+  >_ codEx (v0.172.0)
++  >_ codEx (v0.174.0)
       /tmp/project
  
  • Conversation continues here.
@@ -343,7 +343,7 @@ index d39259c65be3070205536c1f6403d9778501c83e..d2845030b1b9bc07cac8b255b4f8e95c
  32 columns
  
 -  >_ OpenAI Codex (v0.0.0)
-+  >_ codEx (v0.172.0)
++  >_ codEx (v0.174.0)
       /tmp/project
  
  • Conversation continues here.

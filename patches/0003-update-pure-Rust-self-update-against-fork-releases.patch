@@ -1,4 +1,4 @@
-From e9f982edb90cd65ce595025b3342b7825dddd068 Mon Sep 17 00:00:00 2001
+From 0a09a001c11634b43fa627352c9f1cea3151d066 Mon Sep 17 00:00:00 2001
 From: ref <ref@localhost>
 Date: Sat, 3 Oct 2026 03:22:24 +0000
 Subject: update: pure-Rust self-update against fork releases
@@ -9812,7 +9812,7 @@ index f62dafbe15b0ee5fa6807a3e6339f9a9b8ab9893..00000000000000000000000000000000
 -    assert_matches::assert_matches!(result, Outcome::Error(message) if message.contains("outcome is unknown"));
 -}
 diff --git a/codex-rs/tui/src/app/snapshots/codex_tui__app__daemon_menu__tests__daemon_cli_confirmation.snap b/codex-rs/tui/src/app/snapshots/codex_tui__app__daemon_menu__tests__daemon_cli_confirmation.snap
-index 4a946119946cae246bfb2721f7abc9b363c1df3b..acebb25a74992dbf37bfd299d43fad994566de14 100644
+index 4a946119946cae246bfb2721f7abc9b363c1df3b..96dca79936bfae81ff3709355dc6edaf37506ce8 100644
 --- a/codex-rs/tui/src/app/snapshots/codex_tui__app__daemon_menu__tests__daemon_cli_confirmation.snap
 +++ b/codex-rs/tui/src/app/snapshots/codex_tui__app__daemon_menu__tests__daemon_cli_confirmation.snap
 @@ -1,18 +1,17 @@
@@ -9832,7 +9832,7 @@ index 4a946119946cae246bfb2721f7abc9b363c1df3b..acebb25a74992dbf37bfd299d43fad99
                  Update daemon and exit Codex?
 -                Use this CLI package v0.0.0 from /x/cli-build/bin/codex. Copy the
 -                complete package and pin it against automatic updates.
-+                Update the daemon to this CLI package v0.172.0 from /x/cli-build/
++                Update the daemon to this CLI package v0.174.0 from /x/cli-build/
 +                bin/codex. Copy the complete package and pin it against automatic
 +                updates.
                  This may restart the daemon and interrupt active or queued work.
@@ -10202,7 +10202,7 @@ index a9dd9cac784bd0993eb09bc518071a1e253f0ae2..00000000000000000000000000000000
 -│ https://github.com/openai/codex/releases/latest │
 -╰─────────────────────────────────────────────────╯
 diff --git a/codex-rs/tui/src/history_cell/snapshots/codex_tui__history_cell__tests__session_info_availability_nux_tooltip_snapshot.snap b/codex-rs/tui/src/history_cell/snapshots/codex_tui__history_cell__tests__session_info_availability_nux_tooltip_snapshot.snap
-index e5cc9a0cecf082a98967e33e8019e28a39af5f2a..05bc7d860b93d046eb80d484271d485fb1ef2bc1 100644
+index e5cc9a0cecf082a98967e33e8019e28a39af5f2a..3b75b6d434d8ad55da9ddab910238249b2426daa 100644
 --- a/codex-rs/tui/src/history_cell/snapshots/codex_tui__history_cell__tests__session_info_availability_nux_tooltip_snapshot.snap
 +++ b/codex-rs/tui/src/history_cell/snapshots/codex_tui__history_cell__tests__session_info_availability_nux_tooltip_snapshot.snap
 @@ -1,10 +1,9 @@
@@ -10213,12 +10213,12 @@ index e5cc9a0cecf082a98967e33e8019e28a39af5f2a..05bc7d860b93d046eb80d484271d485f
  ---
  
 -  >_ OpenAI Codex (v0.0.0)
-+  >_ codEx (v0.172.0)
++  >_ codEx (v0.174.0)
       /tmp/project
  
    Tip: Model just became available
 diff --git a/codex-rs/tui/src/history_cell/snapshots/codex_tui__history_cell__tests__standalone_unix_update_available_history_cell_snapshot.snap b/codex-rs/tui/src/history_cell/snapshots/codex_tui__history_cell__tests__standalone_unix_update_available_history_cell_snapshot.snap
-index 8f1548cf880c02ca1be6f43e8cfe165dd5d01306..d52ea258cfff9edb231c4efdf4b88b15aa305380 100644
+index 8f1548cf880c02ca1be6f43e8cfe165dd5d01306..ff4df58a23e17f40fbb26b6c33f7dcf114b9290e 100644
 --- a/codex-rs/tui/src/history_cell/snapshots/codex_tui__history_cell__tests__standalone_unix_update_available_history_cell_snapshot.snap
 +++ b/codex-rs/tui/src/history_cell/snapshots/codex_tui__history_cell__tests__standalone_unix_update_available_history_cell_snapshot.snap
 @@ -2,11 +2,10 @@
@@ -10234,7 +10234,7 @@ index 8f1548cf880c02ca1be6f43e8cfe165dd5d01306..d52ea258cfff9edb231c4efdf4b88b15
 -│ https://github.com/openai/codex/releases/latest                                                            │
 -╰────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
 +╭──────────────────────────────────────────────────╮
-+│ ✨ Update available! 0.172.0 -> 9.9.9            │
++│ ✨ Update available! 0.174.0 -> 9.9.9            │
 +│ Run codex update to update.                      │
 +│                                                  │
 +│ See full release notes:                          │
@@ -10288,7 +10288,7 @@ index 335307a2fd201a2897d32f39d9353ad549bbcdd8..8d5642a6db93a04e535ccac6c19036c5
  fn web_search_history_cell_without_detail_snapshot() {
      let cell = new_web_search_call("call-1".to_string(), String::new(), WebSearchAction::Other);
 diff --git a/codex-rs/tui/src/snapshots/codex_tui__update_prompt__tests__update_picker_selected_28x12.snap b/codex-rs/tui/src/snapshots/codex_tui__update_prompt__tests__update_picker_selected_28x12.snap
-index 53c8053051ed137cd64a19611d6f7dee8ca284a1..2391faedd1ac7b21519e39683a305372630310a5 100644
+index 53c8053051ed137cd64a19611d6f7dee8ca284a1..9ca1da6b27a5121cd05a98bdd53d9e75f695dcf5 100644
 --- a/codex-rs/tui/src/snapshots/codex_tui__update_prompt__tests__update_picker_selected_28x12.snap
 +++ b/codex-rs/tui/src/snapshots/codex_tui__update_prompt__tests__update_picker_selected_28x12.snap
 @@ -3,11 +3,11 @@ source: tui/src/update_prompt.rs
@@ -10298,7 +10298,7 @@ index 53c8053051ed137cd64a19611d6f7dee8ca284a1..2391faedd1ac7b21519e39683a305372
 -  Update available · 0.0.0
 -  → 9.9.9
 +  Update available ·
-+  0.172.0 → 9.9.9
++  0.174.0 → 9.9.9
    Release notes:
 -  https://github.com/opena
 -  i/codex/releases/latest
@@ -10308,7 +10308,7 @@ index 53c8053051ed137cd64a19611d6f7dee8ca284a1..2391faedd1ac7b21519e39683a305372
  › 3. Skip until next version
  
 diff --git a/codex-rs/tui/src/snapshots/codex_tui__update_prompt__tests__update_prompt_modal.snap b/codex-rs/tui/src/snapshots/codex_tui__update_prompt__tests__update_prompt_modal.snap
-index b547642270e9b9c612d1b62ccedf6d305b9b84d0..113a16dac9101bc10bf631a8ec0d9310104baac2 100644
+index b547642270e9b9c612d1b62ccedf6d305b9b84d0..3bd45f47a92281b6e521371e19fc863bd8b53abb 100644
 --- a/codex-rs/tui/src/snapshots/codex_tui__update_prompt__tests__update_prompt_modal.snap
 +++ b/codex-rs/tui/src/snapshots/codex_tui__update_prompt__tests__update_prompt_modal.snap
 @@ -3,10 +3,10 @@ source: tui/src/update_prompt.rs
@@ -10317,7 +10317,7 @@ index b547642270e9b9c612d1b62ccedf6d305b9b84d0..113a16dac9101bc10bf631a8ec0d9310
  
 -  Update available · 0.0.0 → 9.9.9
 -  Release notes: https://github.com/openai/codex/releases/latest
-+  Update available · 0.172.0 → 9.9.9
++  Update available · 0.174.0 → 9.9.9
 +  Release notes: https://github.com/NIyueeE/codEx/releases/latest
  
 -› 1. Update now (runs `npm install -g @openai/codex`)                           
