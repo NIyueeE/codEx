@@ -195,6 +195,25 @@ fork's own gates are exactly what that divergence silently weakened.
   intermittent workstation `GnuTLS handshake failed` push before debugging
   elsewhere.
 
+Known gaps after the rust-v0.174.0 CI-parity audit, and why each stays out of
+scope. Re-run the audit on every upgrade: a gap that closes, or a new upstream
+job that is not added here, belongs in that upgrade, not in this list.
+
+- Argument comment lint (`argument_comment_lint_prebuilt`,
+  `argument_comment_lint_package`): needs `tools/argument-comment-lint`, a
+  nightly toolchain with `rustc-dev`, `cargo-dylint`, and Bazel. Upstream runs
+  the prebuilt matrix with `continue-on-error: true` and the fork excludes
+  Bazel entirely, so the check would add a toolchain the build never uses.
+- arm64 and macOS nextest shards (`tests_macos_aarch64`, `tests_linux_arm64`,
+  `tests_windows_arm64`): the fork ships and tests x86_64 Linux musl and
+  x86_64 Windows MSVC only. Add the matching shard when a target is shipped.
+- `cargo_voice_inputs` (gstreamer voice tooling on three targets): the fork is
+  headless TUI/CLI, and voice-host needs headers the build deliberately does
+  not install, so this job has no artifact to validate.
+- The nextest-archive fan-out (build once, restore the archive in each shard):
+  the fork runs its two Linux jobs and one Windows job directly, which is the
+  same command set upstream's shards run, without the archive plumbing.
+
 ## Product boundary
 
 codEx is headless TUI/CLI only. Remove vendor-facing entry points while

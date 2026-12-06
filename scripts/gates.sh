@@ -32,7 +32,7 @@
 #   light:  queue readme-ascii readme-zh codespell shellcheck blob-size
 #   tree:   queue-tree export package-tests installer-tests boundary
 #           manifests releases-tests type-check config-schema rustfmt
-#           clippy cargo-deny cargo-shear
+#           clippy bench-smoke cargo-deny cargo-shear
 #   full:   release-build tui-tests core-tests
 #
 # Environment
@@ -430,6 +430,14 @@ tree_gate() {
   # and is not part of this fork's build surface.
   check clippy "clippy" bash -c "
     cd '${code_dir}' && cargo clippy -p codex-cli --bin codex -p codex-tui -p codex-core --tests -- -D warnings
+  "
+
+  # Upstream's Format job also runs `just bench-smoke`, which builds the
+  # workspace benchmark targets and executes them once in test mode. Run the
+  # same thing over the two crates that carry benchmarks here: `--workspace`
+  # would pull voice-host, which needs gstreamer and is not built by the fork.
+  check bench-smoke "benchmark smoke test" bash -c "
+    cd '${code_dir}' && cargo bench -p codex-tools -p codex-utils-image --benches -- --test
   "
 
   # cargo-deny is CI's own job (cargo-deny.yml, via upstream's action) because
