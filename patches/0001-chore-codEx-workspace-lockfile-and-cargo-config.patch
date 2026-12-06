@@ -1,4 +1,4 @@
-From 161e1ebc11e8f410cef0800c6b9f6eed6a9e8e66 Mon Sep 17 00:00:00 2001
+From 9228896816e73b040aa9db42fa3870dfb6ad0238 Mon Sep 17 00:00:00 2001
 From: ref <ref@localhost>
 Date: Sat, 3 Oct 2026 03:22:20 +0000
 Subject: chore: codEx workspace lockfile and cargo config
@@ -7,11 +7,13 @@ Subject: chore: codEx workspace lockfile and cargo config
  codex-rs/.config/nextest.toml                 |   7 +
  codex-rs/Cargo.lock                           | 477 +++++++++---------
  codex-rs/Cargo.toml                           |   2 +-
+ codex-rs/cli/src/shared_sandbox_launcher.rs   |  11 +-
+ .../exec-server/src/server/missing_watch.rs   |   6 +-
  .../src/app/sidebar_open_in_codex_tests.rs    |  12 +-
  .../tui/src/app/tests/safety_buffering.rs     |   5 +-
  codex-rs/utils/pty/src/spawn_helper_tests.rs  |   2 +-
  codex-rs/utils/pty/src/unix_io.rs             |   5 +-
- 7 files changed, 264 insertions(+), 246 deletions(-)
+ 9 files changed, 276 insertions(+), 251 deletions(-)
 
 diff --git a/codex-rs/.config/nextest.toml b/codex-rs/.config/nextest.toml
 index 3ed6ec35d4ecf2dc8335a178330167767093a289..c32c539e903766ca8ffa2fed2fb813cf1866c24d 100644
@@ -2110,6 +2112,45 @@ index 5bc1ecd1571938fb281e63810704a65e070b7874..4c7e26f2dd83154ce1efe4a949c318a3
  rustls = { version = "0.23.46", default-features = false, features = [
      "aws_lc_rs",
      "std",
+diff --git a/codex-rs/cli/src/shared_sandbox_launcher.rs b/codex-rs/cli/src/shared_sandbox_launcher.rs
+index 2c2bee030569ef73bd6911f4fc7e58ef8b8a3231..a5415b8819fd2a224d4cd9fbcbdf46340d73f3f7 100644
+--- a/codex-rs/cli/src/shared_sandbox_launcher.rs
++++ b/codex-rs/cli/src/shared_sandbox_launcher.rs
+@@ -96,10 +96,13 @@ struct Finished {
+ pub async fn run(codex_linux_sandbox_exe: Option<PathBuf>) -> anyhow::Result<()> {
+     let (out_tx, mut out_rx) = mpsc::channel::<Value>(32);
+     let stdin = controller_stdin()?;
+-    let disconnect = AsyncFd::with_interest(
+-        std::io::stdin().as_fd().try_clone_to_owned()?,
+-        Interest::READABLE,
+-    )?;
++    // The cloned descriptor is owned by the AsyncFd, so the I/O-safety contract holds.
++    let disconnect = unsafe {
++        AsyncFd::register_with_interest(
++            std::io::stdin().as_fd().try_clone_to_owned()?,
++            Interest::READABLE,
++        )
++    }?;
+     let mut stdout = controller_stdout()?;
+     let writer = tokio::spawn(async move {
+         while let Some(value) = out_rx.recv().await {
+diff --git a/codex-rs/exec-server/src/server/missing_watch.rs b/codex-rs/exec-server/src/server/missing_watch.rs
+index 77be7992b0aba526858c64fbae0bf0abb04eced4..542afa2ff2060dd19d9a7d63b54c146c472a7f78 100644
+--- a/codex-rs/exec-server/src/server/missing_watch.rs
++++ b/codex-rs/exec-server/src/server/missing_watch.rs
+@@ -113,7 +113,11 @@ fn watch_missing(
+         .read(true)
+         .custom_flags(libc::O_NONBLOCK)
+         .open("/proc/self/mounts")
+-        .and_then(|file| AsyncFd::with_interest(file, Interest::PRIORITY))
++        .and_then(|file| {
++            // The file owns the descriptor, so the I/O-safety contract holds.
++            unsafe { AsyncFd::register_with_interest(file, Interest::PRIORITY) }
++                .map_err(io::Error::from)
++        })
+         .inspect_err(
+             |error| tracing::debug!(%error, "mount changes unavailable for missing-path watch"),
+         )
 diff --git a/codex-rs/tui/src/app/sidebar_open_in_codex_tests.rs b/codex-rs/tui/src/app/sidebar_open_in_codex_tests.rs
 index 83a08dee8cca0a9a269076982ce66eec05eeba4f..7071aa0d4a7ac4a24ab72b3f0635b843d7b37c09 100644
 --- a/codex-rs/tui/src/app/sidebar_open_in_codex_tests.rs
