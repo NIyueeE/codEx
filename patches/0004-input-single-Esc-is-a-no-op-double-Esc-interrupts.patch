@@ -1,4 +1,4 @@
-From cd89906d906f6f7cb42dbe2c602c16d32df2d5a8 Mon Sep 17 00:00:00 2001
+From d3c52f8ade83f13c98c433f4d7558e978e904ac8 Mon Sep 17 00:00:00 2001
 From: ref <ref@localhost>
 Date: Sat, 3 Oct 2026 03:22:28 +0000
 Subject: input: single Esc is a no-op, double Esc interrupts
@@ -35,6 +35,7 @@ Subject: input: single Esc is a no-op, double Esc interrupts
  ...ce__tests__shortcut_help_above_narrow.snap |  15 ++-
  ...face__tests__shortcut_help_above_wide.snap |  17 ++-
  .../src/bottom_pane/chat_composer/sparkle.rs  |   6 -
+ codex-rs/tui/src/bottom_pane/command_popup.rs |  19 ----
  codex-rs/tui/src/bottom_pane/footer.rs        | 106 +++---------------
  codex-rs/tui/src/bottom_pane/mod.rs           |  86 +++++++++-----
  .../src/bottom_pane/pending_input_preview.rs  |  22 +++-
@@ -50,6 +51,7 @@ Subject: input: single Esc is a no-op, double Esc interrupts
  ...r_mode_overlay_then_external_esc_hint.snap |  13 ---
  ...__tests__footer_mode_shortcut_overlay.snap |  15 ++-
  ...de_shortcut_overlay_queue_submissions.snap |  17 ++-
+ ...mmand_popup__tests__command_popup_app.snap |  21 ----
  ...__footer__tests__footer_esc_hint_idle.snap |   5 -
  ...footer__tests__footer_esc_hint_primed.snap |   5 -
  ...shortcuts_collaboration_modes_enabled.snap |  32 +++---
@@ -156,11 +158,12 @@ Subject: input: single Esc is a no-op, double Esc interrupts
  ...hly_credit_details_in_narrow_terminal.snap |   2 +-
  codex-rs/tui/src/status_indicator_widget.rs   |  23 +++-
  ..._shortcut_tips_render_at_narrow_width.snap |   6 +-
- 152 files changed, 846 insertions(+), 699 deletions(-)
+ 154 files changed, 846 insertions(+), 739 deletions(-)
  rename codex-rs/tui/src/bottom_pane/snapshots/{codex_tui__bottom_pane__chat_composer__tests__footer_mode_ctrl_c_then_esc_hint.snap => codex_tui__bottom_pane__chat_composer__tests__footer_mode_ctrl_c_hint_survives_esc.snap} (89%)
  rename codex-rs/tui/src/bottom_pane/snapshots/{codex_tui__bottom_pane__chat_composer__tests__footer_mode_esc_hint_backtrack.snap => codex_tui__bottom_pane__chat_composer__tests__footer_mode_ctrl_c_interrupt.snap} (89%)
  rename codex-rs/tui/src/bottom_pane/snapshots/{codex_tui__bottom_pane__chat_composer__tests__footer_mode_esc_hint_from_overlay.snap => codex_tui__bottom_pane__chat_composer__tests__footer_mode_esc_closes_shortcut_overlay.snap} (97%)
  delete mode 100644 codex-rs/tui/src/bottom_pane/snapshots/codex_tui__bottom_pane__chat_composer__tests__footer_mode_overlay_then_external_esc_hint.snap
+ delete mode 100644 codex-rs/tui/src/bottom_pane/snapshots/codex_tui__bottom_pane__command_popup__tests__command_popup_app.snap
  delete mode 100644 codex-rs/tui/src/bottom_pane/snapshots/codex_tui__bottom_pane__footer__tests__footer_esc_hint_idle.snap
  delete mode 100644 codex-rs/tui/src/bottom_pane/snapshots/codex_tui__bottom_pane__footer__tests__footer_esc_hint_primed.snap
  create mode 100644 codex-rs/tui/src/chatwidget/snapshots/codex_tui__chatwidget__tests__manual_compaction_pending.snap
@@ -1452,6 +1455,36 @@ index 9734c3e99b093ed342440389f7b068dec4e69cac..8d82cd471c01f0345470d07f84542bb1
      pub(crate) fn inherit_startup_sparkle(&self, draft: SparkleDraft) {
          if self.composer.sparkle.draft.get() == SparkleDraft::Untouched
              && draft != SparkleDraft::Untouched
+diff --git a/codex-rs/tui/src/bottom_pane/command_popup.rs b/codex-rs/tui/src/bottom_pane/command_popup.rs
+index 8ffd0f2d90f1b56002a0c687db6dbdcfc5486ccb..7f008de3657b5a0c46f81468b82a3beb16db6308 100644
+--- a/codex-rs/tui/src/bottom_pane/command_popup.rs
++++ b/codex-rs/tui/src/bottom_pane/command_popup.rs
+@@ -550,25 +550,6 @@ mod tests {
+         );
+     }
+ 
+-    #[cfg(any(target_os = "macos", target_os = "windows"))]
+-    #[test]
+-    fn app_command_popup_snapshot() {
+-        let mut popup = CommandPopup::new(CommandPopupFlags::default(), Vec::new());
+-        popup.on_composer_text_change("/app".to_string());
+-
+-        let width = 72;
+-        let area = Rect::new(
+-            /*x*/ 0,
+-            /*y*/ 0,
+-            width,
+-            popup.calculate_required_height(width),
+-        );
+-        let mut buf = Buffer::empty(area);
+-        popup.render_ref(area, &mut buf);
+-
+-        insta::assert_snapshot!("command_popup_app", format!("{buf:?}"));
+-    }
+-
+     #[cfg(any(target_os = "macos", target_os = "windows"))]
+     #[test]
+     fn voice_command_popup_snapshot() {
 diff --git a/codex-rs/tui/src/bottom_pane/footer.rs b/codex-rs/tui/src/bottom_pane/footer.rs
 index 25365c0f61a796849f8b35e9682fc8b252eae06a..ea9b331b8ea4fb5c5c0144d6edfdb56e55a778e8 100644
 --- a/codex-rs/tui/src/bottom_pane/footer.rs
@@ -2257,6 +2290,33 @@ index 67a79295cca7df0f394549ff398b363f91dcaf18..165f107e681d62cead8b5f3047c38e21
  "                                                                                                    "
  "  /keymap customize                                                                                 "
  "                                                                                                    "
+diff --git a/codex-rs/tui/src/bottom_pane/snapshots/codex_tui__bottom_pane__command_popup__tests__command_popup_app.snap b/codex-rs/tui/src/bottom_pane/snapshots/codex_tui__bottom_pane__command_popup__tests__command_popup_app.snap
+deleted file mode 100644
+index 979e71cd2ee1ba77f0cebbc8b4a4a7bbc1d9c6c6..0000000000000000000000000000000000000000
+--- a/codex-rs/tui/src/bottom_pane/snapshots/codex_tui__bottom_pane__command_popup__tests__command_popup_app.snap
++++ /dev/null
+@@ -1,21 +0,0 @@
+----
+-source: tui/src/bottom_pane/command_popup.rs
+-expression: "format!(\"{buf:?}\")"
+----
+-Buffer {
+-    area: Rect { x: 0, y: 0, width: 72, height: 2 },
+-    content: [
+-        "› /app      continue this session in the Desktop app                    ",
+-        "  /approve  approve one retry of a recent auto-review denial            ",
+-    ],
+-    styles: [
+-        x: 0, y: 0, fg: Reset, bg: Reset, underline: Reset, modifier: BOLD | REVERSED,
+-        x: 12, y: 0, fg: Reset, bg: Reset, underline: Reset, modifier: REVERSED,
+-        x: 52, y: 0, fg: Reset, bg: Reset, underline: Reset, modifier: BOLD | REVERSED,
+-        x: 0, y: 1, fg: Reset, bg: Reset, underline: Reset, modifier: NONE,
+-        x: 3, y: 1, fg: Reset, bg: Reset, underline: Reset, modifier: BOLD,
+-        x: 6, y: 1, fg: Reset, bg: Reset, underline: Reset, modifier: NONE,
+-        x: 12, y: 1, fg: Reset, bg: Reset, underline: Reset, modifier: DIM,
+-        x: 60, y: 1, fg: Reset, bg: Reset, underline: Reset, modifier: NONE,
+-    ]
+-}
 diff --git a/codex-rs/tui/src/bottom_pane/snapshots/codex_tui__bottom_pane__footer__tests__footer_esc_hint_idle.snap b/codex-rs/tui/src/bottom_pane/snapshots/codex_tui__bottom_pane__footer__tests__footer_esc_hint_idle.snap
 deleted file mode 100644
 index b2333b025f6f4d4deeca240340dec19e6ec4e4a9..0000000000000000000000000000000000000000

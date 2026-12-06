@@ -213,6 +213,13 @@ job that is not added here, belongs in that upgrade, not in this list.
 - The nextest-archive fan-out (build once, restore the archive in each shard):
   the fork runs its two Linux jobs and one Windows job directly, which is the
   same command set upstream's shards run, without the archive plumbing.
+- Windows TUI coverage is the full lib suite except two families: `rewind::`
+  (the snapshot store hardlinks objects and restores exact mtimes, which the
+  suite asserts and Windows does not guarantee) and the worktree source-trust
+  assertions in `worktree_startup` / `managed_worktree_tools` (the trust key
+  has not been validated against hosted-runner path spellings such as 8.3
+  short names). Both stay `#[cfg(unix)]` with the reason inline; closing the
+  worktree one needs a Windows fixture, not a weaker assertion.
 
 ## Product boundary
 

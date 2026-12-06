@@ -1,4 +1,4 @@
-From d6e9e2c59cbed3aa531f5abea2eddff6db272bcb Mon Sep 17 00:00:00 2001
+From 3d2ad47714a257144a103057b8b42f1a28259032 Mon Sep 17 00:00:00 2001
 From: ref <ref@localhost>
 Date: Sat, 3 Oct 2026 03:22:34 +0000
 Subject: branding: codEx name and version output
@@ -23,7 +23,7 @@ Subject: branding: codEx name and version output
  ...s_mention_usage_with_history_disabled.snap |  2 +-
  ...rame_tests__startup_tip_in_transcript.snap |  4 ++--
  .../tui/src/app/tests/startup_frame_tests.rs  |  6 ++++-
- .../tui/src/chatwidget/rendering_tests.rs     | 11 ++++++---
+ .../tui/src/chatwidget/rendering_tests.rs     | 11 +++++++--
  ...__catalog_model_session_header_resume.snap |  3 +--
  ..._catalog_model_session_header_startup.snap |  3 +--
  ...og_model_session_header_unknown_model.snap |  3 +--
@@ -47,7 +47,7 @@ Subject: branding: codEx name and version output
  codex-rs/tui/tests/suite/focus_palette.rs     |  7 +++---
  .../tests/suite/gov_cloud_guidance_tests.rs   |  2 +-
  ...us_palette__daemon_auto_start_failure.snap | 10 ++++++--
- 43 files changed, 118 insertions(+), 89 deletions(-)
+ 43 files changed, 119 insertions(+), 88 deletions(-)
 
 diff --git a/codex-rs/cli/tests/sandbox_cloud_config.rs b/codex-rs/cli/tests/sandbox_cloud_config.rs
 index cd29c0dc520fc27745a36581637ccc7cb68def2e..2d4ca9809e78c5da2d49e268daef6ab3239121cb 100644
@@ -386,7 +386,7 @@ index d0ddbd5a47ac6ec7eb9448dd026e8cbe1b33fe67..5a550faf10af56ce1c02784f961dff87
          tui.set_owned_screen(/*owned*/ false)?;
          app_server.shutdown().await?;
 diff --git a/codex-rs/tui/src/chatwidget/rendering_tests.rs b/codex-rs/tui/src/chatwidget/rendering_tests.rs
-index 3231d92da8b7bdae3fe52e9c581c85cd4a9b8fba..c0a8e15e2baefd9b0eb9739c8f298d5eab37fda1 100644
+index 3231d92da8b7bdae3fe52e9c581c85cd4a9b8fba..bab57a484190fc12a05840457db8c4455558c7b4 100644
 --- a/codex-rs/tui/src/chatwidget/rendering_tests.rs
 +++ b/codex-rs/tui/src/chatwidget/rendering_tests.rs
 @@ -387,7 +387,7 @@ async fn initial_session_header_starts_at_the_top_of_the_viewport() {
@@ -398,15 +398,15 @@ index 3231d92da8b7bdae3fe52e9c581c85cd4a9b8fba..c0a8e15e2baefd9b0eb9739c8f298d5e
          .map(|row| {
              row.iter()
                  .map(ratatui::buffer::Cell::symbol)
-@@ -400,10 +400,15 @@ async fn initial_session_header_starts_at_the_top_of_the_viewport() {
-         .replace(crate::version::CODEX_CLI_VERSION, "<VERSION>");
+@@ -401,9 +401,16 @@ async fn initial_session_header_starts_at_the_top_of_the_viewport() {
  
      let cwd = widget.config.cwd.as_path().display().to_string();
-+    let normalized_cwd = format!("{:<width$}", "/tmp/project", width = cwd.len());
  
--    insta::assert_snapshot!(header.replace(&cwd, "/tmp/project"), @r"
++    // The temp directory's length differs per platform, so replace the whole
++    // path with a fixed placeholder instead of padding it to the original
++    // width: padding leaks the platform's path length into the snapshot.
+     insta::assert_snapshot!(header.replace(&cwd, "/tmp/project"), @r"
 -      >_ OpenAI Codex (v<VERSION>)
-+    insta::assert_snapshot!(header.replace(&cwd, &normalized_cwd), @r"
 +
 +      >_ codEx (v<VERSION>)
           /tmp/project

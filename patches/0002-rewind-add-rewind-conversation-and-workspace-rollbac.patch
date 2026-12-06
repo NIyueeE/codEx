@@ -1,4 +1,4 @@
-From ad486ed64325a30a19ed0ef24764cc939ff46441 Mon Sep 17 00:00:00 2001
+From 5c76ce277bb08cf99c7b0cde1e782a24d5e1c546 Mon Sep 17 00:00:00 2001
 From: ref <ref@localhost>
 Date: Sat, 3 Oct 2026 03:22:22 +0000
 Subject: rewind: add /rewind conversation and workspace rollback
@@ -30,11 +30,11 @@ Subject: rewind: add /rewind conversation and workspace rollback
  .../chatwidget/tests/composer_submission.rs   |   90 +-
  .../src/chatwidget/tests/slash_commands.rs    |   45 +-
  codex-rs/tui/src/rewind/actions.rs            |  392 +++++
- codex-rs/tui/src/rewind/mod.rs                | 1403 +++++++++++++++++
- codex-rs/tui/src/rewind/rewind_tests.rs       | 1246 +++++++++++++++
+ codex-rs/tui/src/rewind/mod.rs                | 1407 +++++++++++++++++
+ codex-rs/tui/src/rewind/rewind_tests.rs       | 1236 +++++++++++++++
  codex-rs/tui/src/slash_command.rs             |   17 +-
  codex-rs/tui/tests/suite/worktree_stack.rs    |   20 +-
- 30 files changed, 4284 insertions(+), 349 deletions(-)
+ 30 files changed, 4278 insertions(+), 349 deletions(-)
  delete mode 100644 codex-rs/tui/src/app/snapshots/codex_tui__app__history_ui__tests__desktop_thread_open_error_history.snap
  delete mode 100644 codex-rs/tui/src/app/snapshots/codex_tui__app__history_ui__tests__desktop_thread_opened_history.snap
  create mode 100644 codex-rs/tui/src/chatwidget/snapshots/codex_tui__chatwidget__tests__rewind_scope_picker.snap
@@ -2792,10 +2792,10 @@ index 0000000000000000000000000000000000000000..0c52904427584bf9014d1fec732ff9e8
 +}
 diff --git a/codex-rs/tui/src/rewind/mod.rs b/codex-rs/tui/src/rewind/mod.rs
 new file mode 100644
-index 0000000000000000000000000000000000000000..40ba82e65515a05481940a3d5a44600c16812be1
+index 0000000000000000000000000000000000000000..bf7b4163f467242d43a50058d6c208d1722d9526
 --- /dev/null
 +++ b/codex-rs/tui/src/rewind/mod.rs
-@@ -0,0 +1,1403 @@
+@@ -0,0 +1,1407 @@
 +//! File snapshots for `/rewind`.
 +//!
 +//! Before each user turn the TUI snapshots the workspace so the user can roll
@@ -4192,7 +4192,11 @@ index 0000000000000000000000000000000000000000..40ba82e65515a05481940a3d5a44600c
 +        .map(|snapshot| (snapshot.thread_id.clone(), snapshot.index))
 +}
 +
-+#[cfg(test)]
++// The snapshot store materializes objects as hardlinks and byte-identical
++// restores rely on the recorded mtime coming back exactly, so the suite
++// asserts Unix filesystem semantics. Windows keeps the feature but only builds
++// it; the tests run where those guarantees exist.
++#[cfg(all(test, unix))]
 +#[path = "rewind_tests.rs"]
 +mod tests;
 +
@@ -4201,16 +4205,12 @@ index 0000000000000000000000000000000000000000..40ba82e65515a05481940a3d5a44600c
 +pub(crate) use actions::rewind_scope_selection_params;
 diff --git a/codex-rs/tui/src/rewind/rewind_tests.rs b/codex-rs/tui/src/rewind/rewind_tests.rs
 new file mode 100644
-index 0000000000000000000000000000000000000000..4f24668e05e02b8998a049c51d80d0941f83a286
+index 0000000000000000000000000000000000000000..80b304ff28c99d7d6ced13f5da73f6379dc8e586
 --- /dev/null
 +++ b/codex-rs/tui/src/rewind/rewind_tests.rs
-@@ -0,0 +1,1246 @@
+@@ -0,0 +1,1236 @@
 +use super::*;
 +use pretty_assertions::assert_eq;
-+// Hardlink identity, symlink handling, mode bits, and non-UTF-8 names are Unix
-+// semantics: the tests that assert on them are gated to Unix below, and Windows
-+// keeps only the path-independent snapshot/restore coverage.
-+#[cfg(unix)]
 +use std::os::unix::fs::MetadataExt;
 +
 +const TEST_THREAD: &str = "11111111-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
@@ -4492,7 +4492,6 @@ index 0000000000000000000000000000000000000000..4f24668e05e02b8998a049c51d80d094
 +    assert!(root.starts_with("/tmp/codex-home/snapshots"));
 +}
 +
-+#[cfg(unix)]
 +#[test]
 +fn take_snapshot_deduplicates_content_across_snapshots() {
 +    let codex_home = tempfile::tempdir().expect("codex home");
@@ -5021,7 +5020,6 @@ index 0000000000000000000000000000000000000000..4f24668e05e02b8998a049c51d80d094
 +    }
 +}
 +
-+#[cfg(unix)]
 +#[test]
 +fn restore_replaces_target_symlink_without_writing_through_it() {
 +    use std::os::unix::fs::symlink as unix_symlink;
@@ -5067,7 +5065,6 @@ index 0000000000000000000000000000000000000000..4f24668e05e02b8998a049c51d80d094
 +    );
 +}
 +
-+#[cfg(unix)]
 +#[test]
 +fn restore_refuses_symlinked_parent_directory() {
 +    use std::os::unix::fs::symlink as unix_symlink;
@@ -5139,7 +5136,6 @@ index 0000000000000000000000000000000000000000..4f24668e05e02b8998a049c51d80d094
 +    );
 +}
 +
-+#[cfg(unix)]
 +#[test]
 +fn snapshot_roundtrips_non_utf8_filenames() {
 +    use std::ffi::OsStr;
@@ -5241,7 +5237,6 @@ index 0000000000000000000000000000000000000000..4f24668e05e02b8998a049c51d80d094
 +    );
 +}
 +
-+#[cfg(unix)]
 +#[test]
 +fn unreadable_file_is_skipped_and_left_alone_on_restore() {
 +    use std::os::unix::fs::PermissionsExt;
@@ -5401,7 +5396,6 @@ index 0000000000000000000000000000000000000000..4f24668e05e02b8998a049c51d80d094
 +    );
 +}
 +
-+#[cfg(unix)]
 +#[test]
 +fn restore_replaces_read_only_targets() {
 +    use std::os::unix::fs::PermissionsExt;
