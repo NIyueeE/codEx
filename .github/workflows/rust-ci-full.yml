@@ -186,6 +186,107 @@ jobs:
         if: always() && !cancelled()
         uses: ./.github/actions/check-clean-worktree
 
+  # Upstream runs its nextest shards on Windows as well as Linux, and the
+  # Windows-only code paths (self-update swap, sandbox helpers, console
+  # handling) only fail for real there. Hosted Windows has no sandbox-capable
+  # runners, so `suite::*` is excluded exactly as it is on Linux; everything
+  # else runs against the same crates the Linux jobs cover.
+  test-windows:
+    name: Windows tests
+    runs-on: windows-2022
+    timeout-minutes: 240
+    env:
+      RUST_MIN_STACK: 16777216
+      NEXTEST_PROFILE: local
+      CARGO_BUILD_JOBS: 2
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/bootstrap-tree
+      - uses: dtolnay/rust-toolchain@d124f86f28ff42855784ff3319f48ac182c248f8 # 1.99.1
+        with:
+          targets: x86_64-pc-windows-msvc
+      - uses: ./.github/actions/cargo-cache
+        with:
+          key: rust-ci-full-test-windows
+      - name: Expose MSVC SDK environment
+        shell: pwsh
+        env:
+          TARGET: x86_64-pc-windows-msvc
+        run: |
+          & "$env:TREE_DIR/.github/actions/setup-msvc-env/setup-msvc-env.ps1" -Target "$env:TARGET"
+      - name: Configure rusty_v8 artifact overrides (Windows)
+        shell: bash
+        env:
+          TARGET: x86_64-pc-windows-msvc
+        run: |
+          set -euo pipefail
+          cd "${TREE_DIR}"
+          version="$(python3 .github/scripts/rusty_v8_bazel.py resolved-v8-crate-version)"
+          release_tag="rusty-v8-v${version}"
+          base_url="https://github.com/openai/codex/releases/download/${release_tag}"
+          binding_dir="${RUNNER_TEMP}/rusty_v8"
+          profile="ptrcomp_sandbox_release"
+          archive_name="rusty_v8_${profile}_${TARGET}.lib.gz"
+          binding_name="src_binding_${profile}_${TARGET}.rs"
+          checksums_name="rusty_v8_${profile}_${TARGET}.sha256"
+          archive_path="${binding_dir}/${archive_name}"
+          binding_path="${binding_dir}/${binding_name}"
+          checksums_path="${binding_dir}/${checksums_name}"
+          trusted_checksums="third_party/v8/rusty_v8_${version//./_}_release_manifests.sha256"
+          mkdir -p "${binding_dir}"
+          curl -fsSL "${base_url}/${checksums_name}" -o "${checksums_path}"
+          expected_manifest_checksum="$(grep -F "  ${checksums_name}" "${trusted_checksums}" | cut -d ' ' -f 1)"
+          actual_manifest_checksum="$(python3 -c 'import hashlib, pathlib, sys; print(hashlib.sha256(pathlib.Path(sys.argv[1]).read_bytes()).hexdigest())' "${checksums_path}")"
+          if [[ "${actual_manifest_checksum}" != "${expected_manifest_checksum}" ]]; then
+            echo "Checksum mismatch for ${checksums_name}: expected ${expected_manifest_checksum}, got ${actual_manifest_checksum}" >&2
+            exit 1
+          fi
+          curl -fsSL "${base_url}/${archive_name}" -o "${archive_path}"
+          curl -fsSL "${base_url}/${binding_name}" -o "${binding_path}"
+          (cd "${binding_dir}" && tr -d '\r' < "${checksums_path}" | sha256sum -c -)
+          echo "RUSTY_V8_ARCHIVE=${archive_path}" >> "${GITHUB_ENV}"
+          echo "RUSTY_V8_SRC_BINDING_PATH=${binding_path}" >> "${GITHUB_ENV}"
+      - name: Install cargo-nextest
+        shell: bash
+        run: |
+          set -euo pipefail
+          if command -v cargo-nextest >/dev/null 2>&1; then
+            cargo nextest --version
+            exit 0
+          fi
+          cargo install --locked cargo-nextest@0.9.146
+      # Mirrors upstream's runtime-helpers step: nextest builds only the
+      # package under test, so the CLI, the stdio MCP fixture, and the two
+      # Windows sandbox helpers have to exist with the names the tests resolve.
+      - name: Build companion and helper binaries
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "${CODE_DIR}"
+          cargo build -p codex-cli --bin codex
+          cargo build -p codex-rmcp-client --bin test_stdio_server
+          cargo build -p codex-windows-sandbox --bin codex-windows-sandbox-setup --bin codex-command-runner
+          helper_dir="${CARGO_TARGET_DIR}/x86_64-pc-windows-msvc/debug"
+          echo "CARGO_BIN_EXE_codex_windows_sandbox_setup=${helper_dir}/codex-windows-sandbox-setup.exe" >> "${GITHUB_ENV}"
+          echo "CARGO_BIN_EXE_codex_command_runner=${helper_dir}/codex-command-runner.exe" >> "${GITHUB_ENV}"
+      - name: Run codex-tui tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "${CODE_DIR}"
+          cargo nextest run -j 2 --no-fail-fast -p codex-tui -E 'not test(suite)'
+      - name: Run codex-core tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "${CODE_DIR}"
+          cargo nextest run -j 2 --no-fail-fast -p codex-core -E 'not test(suite) and not test(code_mode_host)'
+      - name: Check for a clean worktree
+        if: always() && !cancelled()
+        uses: ./.github/actions/check-clean-worktree
+
   # The gatherer: only an explicit success from every above is safe to accept.
   results:
     name: Full CI results
@@ -194,6 +295,7 @@ jobs:
       - test-tui
       - test-core
       - check-windows
+      - test-windows
     if: ${{ always() }}
     runs-on: ubuntu-24.04
     steps:
