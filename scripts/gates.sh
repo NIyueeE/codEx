@@ -31,7 +31,8 @@
 # Check ids (stable; use them with --only/--skip)
 #   light:  queue readme-ascii readme-zh codespell shellcheck blob-size
 #   tree:   queue-tree export package-tests installer-tests boundary
-#           type-check config-schema rustfmt cargo-deny
+#           manifests releases-tests type-check config-schema rustfmt
+#           clippy cargo-deny
 #   full:   release-build tui-tests core-tests
 #
 # Environment
@@ -383,6 +384,18 @@ tree_gate() {
   check boundary "codex-tui/codex-core boundary" \
     python3 "${tree_dir}/.github/scripts/verify_tui_core_boundary.py"
 
+  # Upstream's repo-checks job also verifies that every crate inherits the
+  # workspace package metadata, opts into the workspace lints, and keeps the
+  # codex-rs naming convention. Skipping it let a manifest drift past CI.
+  check manifests "cargo manifest policy" \
+    python3 "${tree_dir}/.github/scripts/verify_cargo_workspace_manifests.py"
+
+  # `.github/scripts/releases.py` keeps `releases/latest` monotonic; upstream
+  # tests it in repo-checks. The Python-SDK and PyPI suites are out of scope
+  # because the fork publishes neither.
+  check releases-tests "release resolution tests" \
+    python3 -m unittest discover -s "${tree_dir}/.github/scripts" -p 'test_releases.py'
+
   # The CI-equivalent compile gate. A bare `cargo check --workspace` pulls in
   # workspace members that need system headers the fork never installs
   # (voice-host wants gstreamer/glib via pkg-config), so check exactly the
@@ -410,6 +423,14 @@ tree_gate() {
   "
 
   check rustfmt "rustfmt" bash -c "cd '${code_dir}' && cargo fmt --check"
+
+  # Upstream's rust-ci-full lints with `cargo clippy --tests -- -D warnings`
+  # across the workspace. Check the same lint level over exactly the crates the
+  # fork compiles: `--workspace` also pulls voice-host, which needs gstreamer
+  # and is not part of this fork's build surface.
+  check clippy "clippy" bash -c "
+    cd '${code_dir}' && cargo clippy -p codex-cli --bin codex -p codex-tui -p codex-core --tests -- -D warnings
+  "
 
   # cargo-deny is CI's own job (cargo-deny.yml, via upstream's action) because
   # the action also caches the advisory database. Locally the same check runs
