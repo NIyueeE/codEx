@@ -477,6 +477,11 @@ full_gate() {
     # upstream's statusline_provider suite spawns through core_test_support.
     cargo build --bin codex
     cargo build -p codex-rmcp-client --bin test_stdio_server
+    # 0.174 reads sidebar file previews through the Linux sandbox helper, and
+    # without the sibling binary the helper falls back to the test binary, which
+    # dies by signal. Upstream's test jobs build it in their runtime-helpers
+    # step; core-tests below needed the same thing first.
+    cargo build -p codex-linux-sandbox --bin codex-linux-sandbox
     RUST_MIN_STACK=${RUST_MIN_STACK} NEXTEST_PROFILE=${NEXTEST_PROFILE} \
       cargo nextest run -j \"${NEXTEST_JOBS}\" --no-fail-fast -p codex-tui
   "
