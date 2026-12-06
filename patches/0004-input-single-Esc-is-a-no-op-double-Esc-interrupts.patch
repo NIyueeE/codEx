@@ -1,4 +1,4 @@
-From a484b84fcdd481bb920bdea6c4410e8cd005f3bf Mon Sep 17 00:00:00 2001
+From 99c1d0b55baf8878a90a511f5aaf75d8aa3a4368 Mon Sep 17 00:00:00 2001
 From: ref <ref@localhost>
 Date: Sat, 3 Oct 2026 03:22:28 +0000
 Subject: input: single Esc is a no-op, double Esc interrupts
@@ -63,7 +63,7 @@ Subject: input: single Esc is a no-op, double Esc interrupts
  ..._details_and_queued_messages_snapshot.snap |   2 +-
  ...__actionable_banner_with_composer_gap.snap |   2 +-
  codex-rs/tui/src/chatwidget/constructor.rs    |   1 +
- codex-rs/tui/src/chatwidget/interaction.rs    |  63 ++++++++++-
+ codex-rs/tui/src/chatwidget/interaction.rs    |  70 +++++++++++-
  ..._review_denied_renders_denied_request.snap |   2 +-
  ...w_timed_out_renders_timed_out_request.snap |   2 +-
  ...exec_and_status_layout_vt100_snapshot.snap |   2 +-
@@ -154,7 +154,7 @@ Subject: input: single Esc is a no-op, double Esc interrupts
  ...hly_credit_details_in_narrow_terminal.snap |   2 +-
  codex-rs/tui/src/status_indicator_widget.rs   |  23 +++-
  ..._shortcut_tips_render_at_narrow_width.snap |   6 +-
- 150 files changed, 836 insertions(+), 689 deletions(-)
+ 150 files changed, 843 insertions(+), 689 deletions(-)
  rename codex-rs/tui/src/bottom_pane/snapshots/{codex_tui__bottom_pane__chat_composer__tests__footer_mode_ctrl_c_then_esc_hint.snap => codex_tui__bottom_pane__chat_composer__tests__footer_mode_ctrl_c_hint_survives_esc.snap} (89%)
  rename codex-rs/tui/src/bottom_pane/snapshots/{codex_tui__bottom_pane__chat_composer__tests__footer_mode_esc_hint_backtrack.snap => codex_tui__bottom_pane__chat_composer__tests__footer_mode_ctrl_c_interrupt.snap} (89%)
  rename codex-rs/tui/src/bottom_pane/snapshots/{codex_tui__bottom_pane__chat_composer__tests__footer_mode_esc_hint_from_overlay.snap => codex_tui__bottom_pane__chat_composer__tests__footer_mode_esc_closes_shortcut_overlay.snap} (97%)
@@ -2523,7 +2523,7 @@ index a1e571a2549045fb03589fefe28341fc401290eb..eff6d579f362abacc800c414cd8c7184
              last_rendered_width: std::cell::Cell::new(None),
              feedback,
 diff --git a/codex-rs/tui/src/chatwidget/interaction.rs b/codex-rs/tui/src/chatwidget/interaction.rs
-index f638fa97b6950c9f69be260292e5cef75ce51f9a..fb38ba71b2ccc76e6494929fd6c81231629474b8 100644
+index f638fa97b6950c9f69be260292e5cef75ce51f9a..68c772813fc24a8eb27311be34f9daa3547aabda 100644
 --- a/codex-rs/tui/src/chatwidget/interaction.rs
 +++ b/codex-rs/tui/src/chatwidget/interaction.rs
 @@ -309,6 +309,7 @@ impl ChatWidget {
@@ -2560,7 +2560,7 @@ index f638fa97b6950c9f69be260292e5cef75ce51f9a..fb38ba71b2ccc76e6494929fd6c81231
              && self.review.is_review_mode
              && (!self.input_queue.pending_steers.is_empty()
                  || !self.input_queue.rejected_steers_queue.is_empty())
-@@ -865,6 +869,63 @@ impl ChatWidget {
+@@ -865,6 +869,70 @@ impl ChatWidget {
          self.bottom_pane.show_quit_shortcut_hint(key);
      }
  
@@ -2582,6 +2582,13 @@ index f638fa97b6950c9f69be260292e5cef75ce51f9a..fb38ba71b2ccc76e6494929fd6c81231
 +                && self.bottom_pane.no_modal_or_popup_active();
 +            if submit_pending_steers {
 +                self.input_queue.submit_pending_steers_after_interrupt = true;
++            }
++            // The bound-key interrupt path requeues a paste whose image is still
++            // being snapshotted; the second Esc has to do the same or the image is
++            // dropped along with the interrupt.
++            if self.pending_image_submission.is_some() {
++                self.requeue_image_submission();
++                self.input_queue.recovered_queue = true;
 +            }
 +            if self.submit_op(AppCommand::interrupt()) {
 +                self.pause_active_goal_for_interrupt();

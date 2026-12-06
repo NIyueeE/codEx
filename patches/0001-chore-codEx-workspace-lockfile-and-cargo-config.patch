@@ -1,4 +1,4 @@
-From 8000d7ae6ca759559c598145eb399c53848bd530 Mon Sep 17 00:00:00 2001
+From 12a54cda3dd60a474fc0ee048fab7b2712d71d72 Mon Sep 17 00:00:00 2001
 From: ref <ref@localhost>
 Date: Sat, 3 Oct 2026 03:22:20 +0000
 Subject: chore: codEx workspace lockfile and cargo config
@@ -7,8 +7,9 @@ Subject: chore: codEx workspace lockfile and cargo config
  codex-rs/.config/nextest.toml                 |   7 +
  codex-rs/Cargo.lock                           | 477 +++++++++---------
  codex-rs/Cargo.toml                           |   2 +-
+ .../src/app/sidebar_open_in_codex_tests.rs    |  12 +-
  .../tui/src/app/tests/safety_buffering.rs     |   5 +-
- 4 files changed, 251 insertions(+), 240 deletions(-)
+ 5 files changed, 259 insertions(+), 244 deletions(-)
 
 diff --git a/codex-rs/.config/nextest.toml b/codex-rs/.config/nextest.toml
 index 3ed6ec35d4ecf2dc8335a178330167767093a289..c32c539e903766ca8ffa2fed2fb813cf1866c24d 100644
@@ -2107,6 +2108,31 @@ index 5bc1ecd1571938fb281e63810704a65e070b7874..4c7e26f2dd83154ce1efe4a949c318a3
  rustls = { version = "0.23.46", default-features = false, features = [
      "aws_lc_rs",
      "std",
+diff --git a/codex-rs/tui/src/app/sidebar_open_in_codex_tests.rs b/codex-rs/tui/src/app/sidebar_open_in_codex_tests.rs
+index 83a08dee8cca0a9a269076982ce66eec05eeba4f..7071aa0d4a7ac4a24ab72b3f0635b843d7b37c09 100644
+--- a/codex-rs/tui/src/app/sidebar_open_in_codex_tests.rs
++++ b/codex-rs/tui/src/app/sidebar_open_in_codex_tests.rs
+@@ -67,12 +67,16 @@ async fn open_in_codex_scenario() -> Result<()> {
+     let linux_sandbox_exe = Some(core_test_support::find_codex_linux_sandbox_exe()?);
+     #[cfg(not(target_os = "linux"))]
+     let linux_sandbox_exe = None;
++    // exec-server re-execs `codex_self_exe` for hidden helper modes, and a lib-test
++    // harness has no such dispatch: it would abort in the child. Prefer the CLI the
++    // gate builds, and keep the shared helper's choice when it is not available.
++    let codex_self_exe = match codex_utils_cargo_bin::cargo_bin("codex") {
++        Ok(path) => path,
++        Err(_) => core_test_support::exec_server_helper_exe()?,
++    };
+     let environment = EnvironmentManager::create_for_tests_with_local(
+         /*exec_server_url*/ None,
+-        ExecServerRuntimeOptions::new(
+-            core_test_support::exec_server_helper_exe()?,
+-            linux_sandbox_exe,
+-        )?,
++        ExecServerRuntimeOptions::new(codex_self_exe, linux_sandbox_exe)?,
+     )
+     .await;
+     app.environment_manager = Arc::new(environment);
 diff --git a/codex-rs/tui/src/app/tests/safety_buffering.rs b/codex-rs/tui/src/app/tests/safety_buffering.rs
 index 4f68c1baead19edbda6c8b739db0eb9af206c466..bec608fd5119c1314ba61fa7d85d76d594ba99ba 100644
 --- a/codex-rs/tui/src/app/tests/safety_buffering.rs

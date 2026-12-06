@@ -1,4 +1,4 @@
-From 57f24aa5b8ad22bd804297c892d89fcc643c2bb7 Mon Sep 17 00:00:00 2001
+From 0a63974a0e7af3117a7d2d7843f764c8b7716c13 Mon Sep 17 00:00:00 2001
 From: ref <ref@localhost>
 Date: Sat, 3 Oct 2026 03:22:22 +0000
 Subject: rewind: add /rewind conversation and workspace rollback
@@ -33,7 +33,8 @@ Subject: rewind: add /rewind conversation and workspace rollback
  codex-rs/tui/src/rewind/mod.rs                | 1405 +++++++++++++++++
  codex-rs/tui/src/rewind/rewind_tests.rs       | 1236 +++++++++++++++
  codex-rs/tui/src/slash_command.rs             |   17 +-
- 29 files changed, 4248 insertions(+), 335 deletions(-)
+ codex-rs/tui/tests/suite/worktree_stack.rs    |   14 +-
+ 30 files changed, 4257 insertions(+), 340 deletions(-)
  delete mode 100644 codex-rs/tui/src/app/snapshots/codex_tui__app__history_ui__tests__desktop_thread_open_error_history.snap
  delete mode 100644 codex-rs/tui/src/app/snapshots/codex_tui__app__history_ui__tests__desktop_thread_opened_history.snap
  create mode 100644 codex-rs/tui/src/chatwidget/snapshots/codex_tui__chatwidget__tests__rewind_scope_picker.snap
@@ -5495,3 +5496,29 @@ index 239a121e35c60c2674391c7a796ef0f30a3774f0..878c5fe04a165b32676a2bc4175a441d
      }
  
      #[test]
+diff --git a/codex-rs/tui/tests/suite/worktree_stack.rs b/codex-rs/tui/tests/suite/worktree_stack.rs
+index 52a1c4eaf39145fa00a3e1650ea40c79795b04d8..cfe1b5684b2687e6d7971c31608fc1da9bbdd112 100644
+--- a/codex-rs/tui/tests/suite/worktree_stack.rs
++++ b/codex-rs/tui/tests/suite/worktree_stack.rs
+@@ -114,12 +114,16 @@ async fn picker_side_worktree_fork_and_cd_run_on_the_production_stack() -> Resul
+     terminal.wait_for_screen("Worked for")?;
+     terminal.wait_for_screen("Ask Codex to do anything")?;
+ 
+-    // A second rewind gesture is already buffered when the first is confirmed.
+-    // A trailing bare Escape must not consume the first character of the fresh edit.
+-    terminal.write_input(b"\x1b[27u\x1b[27u\r\x1b[27u\x1b[27u\r\x1b")?;
++    // codEx moves the revert gesture off Esc: /rewind lists the scopes, and
++    // "Conversation only" re-enters the same backtrack picker upstream's Esc-Esc
++    // opened, so the conversation-only revert below still runs the production path.
++    submit(&mut terminal, "/rewind")?;
++    terminal.wait_for_screen("Choose what to roll back")?;
++    terminal.write_input(b"\x1b[B")?;
++    terminal.write_input(b"\r")?;
+     terminal.wait_for_screen("Conversation reverted to this point")?;
+-    // Leave the leading space unmarked to exercise Escape, then explicitly
+-    // end the paste so the next Enter is an unambiguous submit.
++    // Leave the leading space unmarked, then end the paste explicitly so the
++    // next Enter is an unambiguous submit of the restored prompt.
+     terminal.write_input(b" \x1b[200~Revised.\x1b[201~")?;
+     terminal.wait_for_screen("Reply with the marker requested by this test. Revised.")?;
+     let _edited_reply = responses::mount_sse_once_match(
