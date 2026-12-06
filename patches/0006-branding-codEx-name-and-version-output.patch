@@ -1,4 +1,4 @@
-From fb9310402c9711d59238e1ad1990eab349a7b616 Mon Sep 17 00:00:00 2001
+From 119d125fba5d5d7bf4daccd6d9c8aabda41d66ed Mon Sep 17 00:00:00 2001
 From: ref <ref@localhost>
 Date: Sat, 3 Oct 2026 03:22:34 +0000
 Subject: branding: codEx name and version output
@@ -12,6 +12,7 @@ Subject: branding: codEx name and version output
  ...s__status__tests__watch_only_subagent.snap |  4 ++--
  ...s_previous_transcript_before_replay-2.snap |  3 +--
  .../tests/background_task_defaults_tests.rs   | 13 +++++++++--
+ .../tui/src/app/tests/new_session_tests.rs    |  2 +-
  .../app/tests/session_lifecycle_requests.rs   |  2 +-
  ...sts__command_center_new_draft_handoff.snap |  8 +++----
  ...daemon_command_center_vanished_rename.snap |  2 +-
@@ -46,7 +47,7 @@ Subject: branding: codEx name and version output
  codex-rs/tui/tests/suite/focus_palette.rs     |  5 ++--
  .../tests/suite/gov_cloud_guidance_tests.rs   |  2 +-
  ...us_palette__daemon_auto_start_failure.snap | 10 ++++++--
- 42 files changed, 116 insertions(+), 87 deletions(-)
+ 43 files changed, 117 insertions(+), 88 deletions(-)
 
 diff --git a/codex-rs/cli/tests/sandbox_cloud_config.rs b/codex-rs/cli/tests/sandbox_cloud_config.rs
 index cd29c0dc520fc27745a36581637ccc7cb68def2e..2d4ca9809e78c5da2d49e268daef6ab3239121cb 100644
@@ -129,7 +130,7 @@ index 789d6e4bda5306a29a152bb46f1b450ca822fede..7f5a12b84b4ae247ae2660bb61ce6ea5
  
  
 diff --git a/codex-rs/tui/src/app/snapshots/codex_tui__app__sidebar_subagents__status__tests__watch_only_subagent.snap b/codex-rs/tui/src/app/snapshots/codex_tui__app__sidebar_subagents__status__tests__watch_only_subagent.snap
-index dd175843d2ecdbd22ef35f18e7281033e0ae72b5..89c36ef4e2d7b211671d43f3fafaab61ee8a103b 100644
+index dd175843d2ecdbd22ef35f18e7281033e0ae72b5..801c692c8d35d2b9e248017667124e91ac8bdca7 100644
 --- a/codex-rs/tui/src/app/snapshots/codex_tui__app__sidebar_subagents__status__tests__watch_only_subagent.snap
 +++ b/codex-rs/tui/src/app/snapshots/codex_tui__app__sidebar_subagents__status__tests__watch_only_subagent.snap
 @@ -3,9 +3,9 @@ source: tui/src/app/sidebar_agent_status_tests.rs
@@ -137,7 +138,7 @@ index dd175843d2ecdbd22ef35f18e7281033e0ae72b5..89c36ef4e2d7b211671d43f3fafaab61
  ---
                                                                                                                         │ reviewer      ×                                      +  ›
 -  >_ OpenAI Codex (v0.0.0)                                                                                             │esc back to agents · Watch only
-+  >_ codEx (v0.174.0)                                                                                             │esc back to agents · Watch only
++  >_ codEx (v0.174.0)                                                                                                  │esc back to agents · Watch only
       /tmp/project                                                                                                      │
 -                                                                                                                       │  >_ OpenAI Codex (v0.0.0)
 +                                                                                                                       │  >_ codEx (v0.174.0)
@@ -197,6 +198,19 @@ index 28045ca137ff871bab3425a1c6b0543f335b3c87..21eabc335be8bbe722fad81a6b176cf3
          app.render_chat_widget_frame(&mut tui, size)?;
          let final_frame = last_rendered_buffer(&tui.terminal);
          let footer = |buffer: &ratatui::buffer::Buffer| {
+diff --git a/codex-rs/tui/src/app/tests/new_session_tests.rs b/codex-rs/tui/src/app/tests/new_session_tests.rs
+index 663f1012f69a71038a11fb40f6b7ba4172f7b814..06ac7e5054b6506523f6bad922523d6e123f5212 100644
+--- a/codex-rs/tui/src/app/tests/new_session_tests.rs
++++ b/codex-rs/tui/src/app/tests/new_session_tests.rs
+@@ -397,7 +397,7 @@ async fn cloud_fresh_session_refreshes_account_without_project_config() -> Resul
+             .join("\n");
+         insta::allow_duplicates! {
+             insta::assert_snapshot!(normalize_snapshot_paths(history).trim(), @"
+-            >_ OpenAI Codex (v0.0.0)
++            >_ codEx (v0.174.0)
+                  /tmp/project
+             ");
+         }
 diff --git a/codex-rs/tui/src/app/tests/session_lifecycle_requests.rs b/codex-rs/tui/src/app/tests/session_lifecycle_requests.rs
 index 8e4d14aa396b13f352f09202b35344bc0b05f9ae..5bf8cd35544dac7739d70a88d06712573adb0bfe 100644
 --- a/codex-rs/tui/src/app/tests/session_lifecycle_requests.rs
