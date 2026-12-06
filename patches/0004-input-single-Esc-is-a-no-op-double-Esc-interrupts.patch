@@ -1,4 +1,4 @@
-From 14a3e5b7f1b926b86d0967d99db031fbc9f73f6f Mon Sep 17 00:00:00 2001
+From cd89906d906f6f7cb42dbe2c602c16d32df2d5a8 Mon Sep 17 00:00:00 2001
 From: ref <ref@localhost>
 Date: Sat, 3 Oct 2026 03:22:28 +0000
 Subject: input: single Esc is a no-op, double Esc interrupts
@@ -6,7 +6,7 @@ Subject: input: single Esc is a no-op, double Esc interrupts
 ---
  codex-rs/tui/assets/tooltips.txt              |   2 +-
  codex-rs/tui/src/app/agents_overview_tests.rs |   7 +-
- codex-rs/tui/src/app/input.rs                 |  59 +++-------
+ codex-rs/tui/src/app/input.rs                 |  62 +++-------
  codex-rs/tui/src/app/owned_transcript.rs      |  22 ++--
  .../app/owned_transcript_browsing_tests.rs    |  47 ++++++--
  ...r_hints__tests__composer_usage_notice.snap |  10 +-
@@ -156,7 +156,7 @@ Subject: input: single Esc is a no-op, double Esc interrupts
  ...hly_credit_details_in_narrow_terminal.snap |   2 +-
  codex-rs/tui/src/status_indicator_widget.rs   |  23 +++-
  ..._shortcut_tips_render_at_narrow_width.snap |   6 +-
- 152 files changed, 843 insertions(+), 699 deletions(-)
+ 152 files changed, 846 insertions(+), 699 deletions(-)
  rename codex-rs/tui/src/bottom_pane/snapshots/{codex_tui__bottom_pane__chat_composer__tests__footer_mode_ctrl_c_then_esc_hint.snap => codex_tui__bottom_pane__chat_composer__tests__footer_mode_ctrl_c_hint_survives_esc.snap} (89%)
  rename codex-rs/tui/src/bottom_pane/snapshots/{codex_tui__bottom_pane__chat_composer__tests__footer_mode_esc_hint_backtrack.snap => codex_tui__bottom_pane__chat_composer__tests__footer_mode_ctrl_c_interrupt.snap} (89%)
  rename codex-rs/tui/src/bottom_pane/snapshots/{codex_tui__bottom_pane__chat_composer__tests__footer_mode_esc_hint_from_overlay.snap => codex_tui__bottom_pane__chat_composer__tests__footer_mode_esc_closes_shortcut_overlay.snap} (97%)
@@ -200,7 +200,7 @@ index ae83567713254d780b22fe49ea9199eeaa1cb990..fc3281c79a6b34cbb3321694514e026e
                      std::iter::from_fn(|| events.try_recv().ok())
                          .any(|event| matches!(event, AppEvent::CodexOp(AppCommand::Interrupt)))
 diff --git a/codex-rs/tui/src/app/input.rs b/codex-rs/tui/src/app/input.rs
-index df22f70712a314a4cceb406bc2bc51c711c0e254..533f8559e46340997fb0931b84dda4f724b02388 100644
+index df22f70712a314a4cceb406bc2bc51c711c0e254..ccca4f497d24dc1ed2359c87b7f095a4e6c54135 100644
 --- a/codex-rs/tui/src/app/input.rs
 +++ b/codex-rs/tui/src/app/input.rs
 @@ -5,7 +5,6 @@
@@ -283,7 +283,17 @@ index df22f70712a314a4cceb406bc2bc51c711c0e254..533f8559e46340997fb0931b84dda4f7
                  let action = self
                      .chat_widget
                      .handle_key_event_with_activation_key(key_event, activation_key);
-@@ -994,12 +967,6 @@ impl App {
+@@ -986,6 +959,9 @@ impl App {
+             && !self.chat_widget.should_handle_vim_insert_escape(key_event)
+     }
+ 
++    /// codEx routes Esc through the double-press interrupt instead of the
++    /// backtrack gesture, so only the composer-hint tests still consult this.
++    #[cfg(test)]
+     pub(super) fn should_reject_side_backtrack_esc(&self, key_event: KeyEvent) -> bool {
+         self.chat_widget.side_conversation_active()
+             && !self.chat_widget.shortcut_overlay_visible()
+@@ -994,12 +970,6 @@ impl App {
              && !self.chat_widget.should_handle_vim_insert_escape(key_event)
      }
  

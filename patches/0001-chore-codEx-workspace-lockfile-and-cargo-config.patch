@@ -1,4 +1,4 @@
-From c5590e7737fc682458c96d2e67ba8f6e699ac056 Mon Sep 17 00:00:00 2001
+From 7a111d82bcf63d49cd331628320fa7a9063e2aeb Mon Sep 17 00:00:00 2001
 From: ref <ref@localhost>
 Date: Sat, 3 Oct 2026 03:22:20 +0000
 Subject: chore: codEx workspace lockfile and cargo config
@@ -11,12 +11,12 @@ Subject: chore: codEx workspace lockfile and cargo config
  codex-rs/core/src/responses_metadata.rs       |   4 +-
  codex-rs/core/src/rollout_budget.rs           |   3 +-
  codex-rs/core/src/session/session.rs          |  11 +-
+ codex-rs/core/tests/suite/scenarios.rs        |   5 +-
  .../exec-server/src/server/missing_watch.rs   |   6 +-
- .../src/app/sidebar_open_in_codex_tests.rs    |  12 +-
  .../tui/src/app/tests/safety_buffering.rs     |   5 +-
  codex-rs/utils/pty/src/spawn_helper_tests.rs  |   2 +-
  codex-rs/utils/pty/src/unix_io.rs             |   5 +-
- 12 files changed, 286 insertions(+), 260 deletions(-)
+ 12 files changed, 279 insertions(+), 260 deletions(-)
 
 diff --git a/codex-rs/.config/nextest.toml b/codex-rs/.config/nextest.toml
 index 3ed6ec35d4ecf2dc8335a178330167767093a289..c32c539e903766ca8ffa2fed2fb813cf1866c24d 100644
@@ -2196,6 +2196,22 @@ index a9bc63cda2ea8433a031974956e263ebe6023117..9afb3d867a0966a560d635861aeef62a
              }
              let budget_policy = crate::rollout_budget::ThreadBudgetPolicy::new(
                  account,
+diff --git a/codex-rs/core/tests/suite/scenarios.rs b/codex-rs/core/tests/suite/scenarios.rs
+index 82c5a16fffb674cac8116cffeaf1850e543f32ca..a2a719626f4f18b99984b3ab32804b3dac692135 100644
+--- a/codex-rs/core/tests/suite/scenarios.rs
++++ b/codex-rs/core/tests/suite/scenarios.rs
+@@ -4810,10 +4810,7 @@ async fn async_compaction_reuses_pending_work(
+     const BACKGROUND_TOKENS: i64 = 3_001;
+ 
+     skip_if_no_network!(Ok(()));
+-    let over_budget = match outcome {
+-        PendingCompactionOutcome::SuccessOverBudget => true,
+-        _ => false,
+-    };
++    let over_budget = matches!(outcome, PendingCompactionOutcome::SuccessOverBudget);
+     let retained_output = format!("LATE_OUTPUT {}", "x ".repeat(12_000));
+     let manual = matches!(trigger, CompactionTrigger::Manual);
+     let has_background = outcome != PendingCompactionOutcome::Absent;
 diff --git a/codex-rs/exec-server/src/server/missing_watch.rs b/codex-rs/exec-server/src/server/missing_watch.rs
 index 77be7992b0aba526858c64fbae0bf0abb04eced4..542afa2ff2060dd19d9a7d63b54c146c472a7f78 100644
 --- a/codex-rs/exec-server/src/server/missing_watch.rs
@@ -2213,31 +2229,6 @@ index 77be7992b0aba526858c64fbae0bf0abb04eced4..542afa2ff2060dd19d9a7d63b54c146c
          .inspect_err(
              |error| tracing::debug!(%error, "mount changes unavailable for missing-path watch"),
          )
-diff --git a/codex-rs/tui/src/app/sidebar_open_in_codex_tests.rs b/codex-rs/tui/src/app/sidebar_open_in_codex_tests.rs
-index 83a08dee8cca0a9a269076982ce66eec05eeba4f..7071aa0d4a7ac4a24ab72b3f0635b843d7b37c09 100644
---- a/codex-rs/tui/src/app/sidebar_open_in_codex_tests.rs
-+++ b/codex-rs/tui/src/app/sidebar_open_in_codex_tests.rs
-@@ -67,12 +67,16 @@ async fn open_in_codex_scenario() -> Result<()> {
-     let linux_sandbox_exe = Some(core_test_support::find_codex_linux_sandbox_exe()?);
-     #[cfg(not(target_os = "linux"))]
-     let linux_sandbox_exe = None;
-+    // exec-server re-execs `codex_self_exe` for hidden helper modes, and a lib-test
-+    // harness has no such dispatch: it would abort in the child. Prefer the CLI the
-+    // gate builds, and keep the shared helper's choice when it is not available.
-+    let codex_self_exe = match codex_utils_cargo_bin::cargo_bin("codex") {
-+        Ok(path) => path,
-+        Err(_) => core_test_support::exec_server_helper_exe()?,
-+    };
-     let environment = EnvironmentManager::create_for_tests_with_local(
-         /*exec_server_url*/ None,
--        ExecServerRuntimeOptions::new(
--            core_test_support::exec_server_helper_exe()?,
--            linux_sandbox_exe,
--        )?,
-+        ExecServerRuntimeOptions::new(codex_self_exe, linux_sandbox_exe)?,
-     )
-     .await;
-     app.environment_manager = Arc::new(environment);
 diff --git a/codex-rs/tui/src/app/tests/safety_buffering.rs b/codex-rs/tui/src/app/tests/safety_buffering.rs
 index 4f68c1baead19edbda6c8b739db0eb9af206c466..bec608fd5119c1314ba61fa7d85d76d594ba99ba 100644
 --- a/codex-rs/tui/src/app/tests/safety_buffering.rs

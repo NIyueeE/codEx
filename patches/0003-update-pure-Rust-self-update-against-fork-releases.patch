@@ -1,4 +1,4 @@
-From e4053647cc33e3716dc676300248bf85595bc8c2 Mon Sep 17 00:00:00 2001
+From 936b055ce4f7afbef02081d26f5f920e5ed05c39 Mon Sep 17 00:00:00 2001
 From: ref <ref@localhost>
 Date: Sat, 3 Oct 2026 03:22:24 +0000
 Subject: update: pure-Rust self-update against fork releases
@@ -30,11 +30,11 @@ Subject: update: pure-Rust self-update against fork releases
  codex-rs/cli/src/doctor/desktop_tests.rs      |   97 --
  codex-rs/cli/src/doctor/output.rs             |   54 -
  codex-rs/cli/src/doctor/updates.rs            |  469 +-----
- codex-rs/cli/src/main.rs                      |  494 +++---
+ codex-rs/cli/src/main.rs                      |  478 ++----
  codex-rs/cli/src/plugin_cmd.rs                |   23 +
  codex-rs/cli/src/release_metadata.rs          |  124 ++
  codex-rs/cli/src/remote_control_cmd.rs        |  859 ----------
- codex-rs/cli/src/self_update.rs               | 1157 ++++++++++++++
+ codex-rs/cli/src/self_update.rs               | 1152 ++++++++++++++
  codex-rs/cli/src/wsl_paths.rs                 |   59 -
  codex-rs/cli/tests/app_server_daemon.rs       |   23 +-
  codex-rs/cli/tests/worktree.rs                |    2 +-
@@ -73,7 +73,7 @@ Subject: update: pure-Rust self-update against fork releases
  codex-rs/utils/cli/src/fork.rs                |   59 +
  codex-rs/utils/cli/src/fork_tests.rs          |   32 +
  codex-rs/utils/cli/src/lib.rs                 |    6 +
- 69 files changed, 1959 insertions(+), 7384 deletions(-)
+ 69 files changed, 1936 insertions(+), 7386 deletions(-)
  delete mode 100644 codex-rs/app-server-daemon/src/manual_update.rs
  delete mode 100644 codex-rs/app-server-daemon/src/migration.rs
  delete mode 100644 codex-rs/cli/src/app_cmd.rs
@@ -5992,7 +5992,7 @@ index fbad7d91ce5a95769a8b45412d6178cff08e9577..1e1fd1de3377e617dd8ac59d4cd666ff
          assert_eq!(
              update_action_label(&InstallContext {
 diff --git a/codex-rs/cli/src/main.rs b/codex-rs/cli/src/main.rs
-index 4a75c36ccfdca0e68c86b5c2e847a7f3dba78095..a5b561a4f4327defc419e040bfaa20f288750ba0 100644
+index 4a75c36ccfdca0e68c86b5c2e847a7f3dba78095..cf1bb8728c863008a8ec9b71711114cde730589f 100644
 --- a/codex-rs/cli/src/main.rs
 +++ b/codex-rs/cli/src/main.rs
 @@ -5,7 +5,6 @@ use clap_complete::Shell;
@@ -6544,7 +6544,7 @@ index 4a75c36ccfdca0e68c86b5c2e847a7f3dba78095..a5b561a4f4327defc419e040bfaa20f2
              AppServerDaemonSubcommand::Stop => "app-server daemon stop",
              AppServerDaemonSubcommand::Version => "app-server daemon version",
              AppServerDaemonSubcommand::PidUpdateLoop { .. } => "app-server daemon pid-update-loop",
-@@ -2542,12 +2432,24 @@ fn updater_http_client_factory(
+@@ -2542,14 +2432,6 @@ fn updater_http_client_factory(
      Ok(config.http_client_factory())
  }
  
@@ -6554,28 +6554,12 @@ index 4a75c36ccfdca0e68c86b5c2e847a7f3dba78095..a5b561a4f4327defc419e040bfaa20f2
 -    let output = codex_app_server_daemon::set_remote_control(mode).await?;
 -    println!("{}", serde_json::to_string(&output)?);
 -    Ok(())
-+fn read_remote_auth_token_from_env_var_with<F>(
-+    env_var_name: &str,
-+    get_var: F,
-+) -> anyhow::Result<String>
-+where
-+    F: FnOnce(&str) -> Result<String, std::env::VarError>,
-+{
-+    let auth_token = get_var(env_var_name)
-+        .map_err(|_| anyhow::anyhow!("environment variable `{env_var_name}` is not set"))?;
-+    let auth_token = auth_token.trim().to_string();
-+    if auth_token.is_empty() {
-+        anyhow::bail!("environment variable `{env_var_name}` is empty");
-+    }
-+    Ok(auth_token)
-+}
-+
-+fn read_remote_auth_token_from_env_var(env_var_name: &str) -> anyhow::Result<String> {
-+    read_remote_auth_token_from_env_var_with(env_var_name, |name| std::env::var(name))
- }
- 
+-}
+-
  async fn run_interactive_tui(
-@@ -2860,52 +2762,6 @@ mod tests {
+     mut interactive: TuiCli,
+     remote: Option<String>,
+@@ -2860,52 +2742,6 @@ mod tests {
          assert!(size < 64 * 1024, "interactive TUI future is {size} bytes");
      }
  
@@ -6628,7 +6612,7 @@ index 4a75c36ccfdca0e68c86b5c2e847a7f3dba78095..a5b561a4f4327defc419e040bfaa20f2
      #[tokio::test]
      async fn updater_http_client_factory_honors_respect_system_proxy() {
          let codex_home = tempfile::tempdir().expect("temporary Codex home");
-@@ -3640,7 +3496,24 @@ enabled = true
+@@ -3640,7 +3476,24 @@ enabled = true
      #[test]
      fn update_parses_as_update_subcommand() {
          let cli = MultitoolCli::try_parse_from(["codex", "update"]).expect("parse");
@@ -6654,7 +6638,7 @@ index 4a75c36ccfdca0e68c86b5c2e847a7f3dba78095..a5b561a4f4327defc419e040bfaa20f2
      }
  
      #[test]
-@@ -4422,17 +4295,17 @@ enabled = true
+@@ -4422,17 +4275,17 @@ enabled = true
              "`--strict-config` is not supported for `codex mcp`"
          );
  
@@ -6675,7 +6659,7 @@ index 4a75c36ccfdca0e68c86b5c2e847a7f3dba78095..a5b561a4f4327defc419e040bfaa20f2
          );
      }
  
-@@ -4453,31 +4326,31 @@ enabled = true
+@@ -4453,31 +4306,31 @@ enabled = true
      }
  
      #[test]
@@ -6730,7 +6714,7 @@ index 4a75c36ccfdca0e68c86b5c2e847a7f3dba78095..a5b561a4f4327defc419e040bfaa20f2
      }
  
      #[test]
-@@ -4764,24 +4637,17 @@ enabled = true
+@@ -4764,24 +4617,17 @@ enabled = true
                  subcommand: AppServerDaemonSubcommand::Restart
              }))
          ));
@@ -7811,10 +7795,10 @@ index 21cff3a7a6731c557ceed99b3edc34505f4cd1bc..00000000000000000000000000000000
 -}
 diff --git a/codex-rs/cli/src/self_update.rs b/codex-rs/cli/src/self_update.rs
 new file mode 100644
-index 0000000000000000000000000000000000000000..14009c3c3dde922fa4901280bf6559f5d9c07f8c
+index 0000000000000000000000000000000000000000..14fd4cd1069740699c4836a441a0cc0ad07ce91c
 --- /dev/null
 +++ b/codex-rs/cli/src/self_update.rs
-@@ -0,0 +1,1157 @@
+@@ -0,0 +1,1152 @@
 +//! Pure-Rust self-update for standalone codEx fork installs.
 +//!
 +//! `codex update` downloads the `codex-<target>.tar.gz` archive for the
@@ -7919,12 +7903,7 @@ index 0000000000000000000000000000000000000000..14009c3c3dde922fa4901280bf6559f5
 +        .map_err(anyhow::Error::msg)
 +        .context("cannot update codEx")?;
 +    let context = InstallContext::current();
-+    let InstallMethod::Standalone {
-+        release_dir,
-+        platform: _,
-+        ..
-+    } = &context.method
-+    else {
++    let InstallMethod::Standalone { release_dir, .. } = &context.method else {
 +        anyhow::bail!(
 +            "codEx update only supports standalone installs. Please update manually from https://github.com/{FORK_REPO}/releases"
 +        );

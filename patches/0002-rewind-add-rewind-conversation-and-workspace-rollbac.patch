@@ -1,4 +1,4 @@
-From 5bd8657ff2b7fb99ac5f36d4aa815acbd9da6ebe Mon Sep 17 00:00:00 2001
+From ad486ed64325a30a19ed0ef24764cc939ff46441 Mon Sep 17 00:00:00 2001
 From: ref <ref@localhost>
 Date: Sat, 3 Oct 2026 03:22:22 +0000
 Subject: rewind: add /rewind conversation and workspace rollback
@@ -18,7 +18,7 @@ Subject: rewind: add /rewind conversation and workspace rollback
  ...ts__desktop_thread_open_error_history.snap |    5 -
  ..._tests__desktop_thread_opened_history.snap |    5 -
  codex-rs/tui/src/app/tests.rs                 |  639 +++++++-
- codex-rs/tui/src/app/tests/turn_submission.rs |    5 +-
+ codex-rs/tui/src/app/tests/turn_submission.rs |   14 +-
  codex-rs/tui/src/app_backtrack.rs             |  150 +-
  codex-rs/tui/src/app_event.rs                 |   61 +-
  codex-rs/tui/src/chatwidget.rs                |   22 +-
@@ -30,11 +30,11 @@ Subject: rewind: add /rewind conversation and workspace rollback
  .../chatwidget/tests/composer_submission.rs   |   90 +-
  .../src/chatwidget/tests/slash_commands.rs    |   45 +-
  codex-rs/tui/src/rewind/actions.rs            |  392 +++++
- codex-rs/tui/src/rewind/mod.rs                | 1405 +++++++++++++++++
- codex-rs/tui/src/rewind/rewind_tests.rs       | 1236 +++++++++++++++
+ codex-rs/tui/src/rewind/mod.rs                | 1403 +++++++++++++++++
+ codex-rs/tui/src/rewind/rewind_tests.rs       | 1246 +++++++++++++++
  codex-rs/tui/src/slash_command.rs             |   17 +-
- codex-rs/tui/tests/suite/worktree_stack.rs    |   14 +-
- 30 files changed, 4264 insertions(+), 346 deletions(-)
+ codex-rs/tui/tests/suite/worktree_stack.rs    |   20 +-
+ 30 files changed, 4284 insertions(+), 349 deletions(-)
  delete mode 100644 codex-rs/tui/src/app/snapshots/codex_tui__app__history_ui__tests__desktop_thread_open_error_history.snap
  delete mode 100644 codex-rs/tui/src/app/snapshots/codex_tui__app__history_ui__tests__desktop_thread_opened_history.snap
  create mode 100644 codex-rs/tui/src/chatwidget/snapshots/codex_tui__chatwidget__tests__rewind_scope_picker.snap
@@ -1421,7 +1421,7 @@ index 84c5b7f32f95c40ce47d2274c592fd5e3705bdf9..034fc554a82d22726bc2f8cf3be76e2d
      Box::pin(crate::start_embedded_app_server_for_picker(&app.config)).await
  }
 diff --git a/codex-rs/tui/src/app/tests/turn_submission.rs b/codex-rs/tui/src/app/tests/turn_submission.rs
-index cc7e0d0ca73cddc3f8644d5a8e1caec312d7b20b..019f827e8f05aa57c2563403bca43c3a57f8b773 100644
+index cc7e0d0ca73cddc3f8644d5a8e1caec312d7b20b..e2895fb8cd8f6d09708574908f04fcc7eb8b55ca 100644
 --- a/codex-rs/tui/src/app/tests/turn_submission.rs
 +++ b/codex-rs/tui/src/app/tests/turn_submission.rs
 @@ -174,6 +174,9 @@ async fn turn_start_failure_is_shown_without_exiting() -> Result<()> {
@@ -1434,7 +1434,26 @@ index cc7e0d0ca73cddc3f8644d5a8e1caec312d7b20b..019f827e8f05aa57c2563403bca43c3a
      let thread_id = ThreadId::from_string("123e4567-e89b-12d3-a456-426614174000")?;
      app_server.side_chat_fork_names.insert(thread_id, None);
      app.active_thread_id = Some(thread_id);
-@@ -620,7 +623,7 @@ async fn interrupt_after_steer_commit_follows_the_displayed_preview() -> Result<
+@@ -605,6 +608,10 @@ async fn interrupt_after_steer_commit_follows_the_displayed_preview() -> Result<
+             };
+             app.handle_tui_event(&mut tui, &mut server, TuiEvent::Key(esc))
+                 .await?;
++            // codEx arms the stop gesture on the first Esc and interrupts on the
++            // second one, so the gesture is always two presses regardless of
++            // whether a preview frame was drawn in between.
++            assert!(!interrupted());
+             if show_preview && !redraw {
+                 let repeat = KeyEvent {
+                     kind: crossterm::event::KeyEventKind::Repeat,
+@@ -612,7 +619,6 @@ async fn interrupt_after_steer_commit_follows_the_displayed_preview() -> Result<
+                 };
+                 app.handle_tui_event(&mut tui, &mut server, TuiEvent::Key(repeat))
+                     .await?;
+-                assert!(!interrupted());
+                 assert!(app.chat_widget.queued_user_message_texts().is_empty());
+                 if !owned {
+                     let pane = crate::chatwidget::tests::helpers::render_bottom_popup(
+@@ -620,12 +626,12 @@ async fn interrupt_after_steer_commit_follows_the_displayed_preview() -> Result<
                          /*width*/ 80,
                      );
                      insta::allow_duplicates! {
@@ -1442,7 +1461,14 @@ index cc7e0d0ca73cddc3f8644d5a8e1caec312d7b20b..019f827e8f05aa57c2563403bca43c3a
 +                        insta::assert_snapshot!(pane.lines().last().unwrap().trim(), @"esc again to stop reply");
                      }
                  }
-                 app.handle_tui_event(&mut tui, &mut server, TuiEvent::Key(esc))
+-                app.handle_tui_event(&mut tui, &mut server, TuiEvent::Key(esc))
+-                    .await?;
+             }
++            app.handle_tui_event(&mut tui, &mut server, TuiEvent::Key(esc))
++                .await?;
+             assert!(interrupted());
+             if prepare_image {
+                 assert_eq!(app.chat_widget.queued_user_message_texts(), ["[Image #1]"]);
 diff --git a/codex-rs/tui/src/app_backtrack.rs b/codex-rs/tui/src/app_backtrack.rs
 index 3d47220c37db6aeb83d29b71e0245db7bf1403b5..f370299b3c4c86aa1fa9ea964c0735dfd9a9d6ed 100644
 --- a/codex-rs/tui/src/app_backtrack.rs
@@ -2368,7 +2394,7 @@ index d2fa5adf3cdd72b60b1c931c25624cf91b28eecd..a93aa80424762ac893113daba456b78c
  
 diff --git a/codex-rs/tui/src/rewind/actions.rs b/codex-rs/tui/src/rewind/actions.rs
 new file mode 100644
-index 0000000000000000000000000000000000000000..7b560029af47b8c3165dfbb9874d6a7fa13d1a2f
+index 0000000000000000000000000000000000000000..0c52904427584bf9014d1fec732ff9e88a22034c
 --- /dev/null
 +++ b/codex-rs/tui/src/rewind/actions.rs
 @@ -0,0 +1,392 @@
@@ -2551,7 +2577,7 @@ index 0000000000000000000000000000000000000000..7b560029af47b8c3165dfbb9874d6a7f
 +            return;
 +        }
 +
-+        let request_for_confirm = request.clone();
++        let request_for_confirm = request;
 +        let Some(selected_cell) = crate::app_backtrack::selected_prompt_cell(
 +            &self.transcript_cells,
 +            selection.nth_user_message,
@@ -2560,7 +2586,7 @@ index 0000000000000000000000000000000000000000..7b560029af47b8c3165dfbb9874d6a7f
 +            return;
 +        };
 +        let revert_thread_id = selection.thread_id;
-+        let revert_prompt = selection.prompt.clone();
++        let revert_prompt = selection.prompt;
 +        let params = SelectionViewParams {
 +            view_id: Some("rewind_confirm_revert"),
 +            title: Some("Rewind before this message?".to_string()),
@@ -2766,10 +2792,10 @@ index 0000000000000000000000000000000000000000..7b560029af47b8c3165dfbb9874d6a7f
 +}
 diff --git a/codex-rs/tui/src/rewind/mod.rs b/codex-rs/tui/src/rewind/mod.rs
 new file mode 100644
-index 0000000000000000000000000000000000000000..a35380cfcb0f1e511a58f625e5684c1b95cad57c
+index 0000000000000000000000000000000000000000..40ba82e65515a05481940a3d5a44600c16812be1
 --- /dev/null
 +++ b/codex-rs/tui/src/rewind/mod.rs
-@@ -0,0 +1,1405 @@
+@@ -0,0 +1,1403 @@
 +//! File snapshots for `/rewind`.
 +//!
 +//! Before each user turn the TUI snapshots the workspace so the user can roll
@@ -3403,7 +3429,7 @@ index 0000000000000000000000000000000000000000..a35380cfcb0f1e511a58f625e5684c1b
 +    let manifest_paths = manifest
 +        .files
 +        .iter()
-+        .map(|entry| entry_path(entry))
++        .map(entry_path)
 +        .collect::<BTreeSet<_>>();
 +    let skipped_prefixes = manifest
 +        .skipped
@@ -3594,7 +3620,7 @@ index 0000000000000000000000000000000000000000..a35380cfcb0f1e511a58f625e5684c1b
 +        };
 +        if best
 +            .as_ref()
-+            .map_or(true, |(best_index, _, _)| index > *best_index)
++            .is_none_or(|(best_index, _, _)| index > *best_index)
 +        {
 +            best = Some((index, entry.path(), manifest));
 +        }
@@ -3617,7 +3643,7 @@ index 0000000000000000000000000000000000000000..a35380cfcb0f1e511a58f625e5684c1b
 +        };
 +        if best
 +            .as_ref()
-+            .map_or(true, |(created_at, _, _)| manifest.created_at > *created_at)
++            .is_none_or(|(created_at, _, _)| manifest.created_at > *created_at)
 +        {
 +            best = Some((manifest.created_at, directory, manifest));
 +        }
@@ -3812,11 +3838,11 @@ index 0000000000000000000000000000000000000000..a35380cfcb0f1e511a58f625e5684c1b
 +        let _ = fs::remove_dir_all(directory);
 +        return Err(err);
 +    }
-+    if let Some(start_time) = process_start_time(pid) {
-+        if let Err(err) = fs::write(directory.join(LOCK_STARTTIME_FILE), start_time.to_string()) {
-+            let _ = fs::remove_dir_all(directory);
-+            return Err(err);
-+        }
++    if let Some(start_time) = process_start_time(pid)
++        && let Err(err) = fs::write(directory.join(LOCK_STARTTIME_FILE), start_time.to_string())
++    {
++        let _ = fs::remove_dir_all(directory);
++        return Err(err);
 +    }
 +    Ok(())
 +}
@@ -3923,7 +3949,7 @@ index 0000000000000000000000000000000000000000..a35380cfcb0f1e511a58f625e5684c1b
 +}
 +
 +fn hex_decode(hex: &str) -> Option<Vec<u8>> {
-+    if hex.len() % 2 != 0 {
++    if !hex.len().is_multiple_of(2) {
 +        return None;
 +    }
 +    (0..hex.len())
@@ -4111,9 +4137,7 @@ index 0000000000000000000000000000000000000000..a35380cfcb0f1e511a58f625e5684c1b
 +            let mut matching = snapshots
 +                .iter()
 +                .filter(|snapshot| snapshot_prompt_matches(snapshot, prompt, &expected_hash));
-+            let Some(first) = matching.next() else {
-+                return None;
-+            };
++            let first = matching.next()?;
 +            let mut best = first;
 +            let mut best_distance = best.index.abs_diff(expected_index);
 +            let mut ambiguous = false;
@@ -4154,7 +4178,7 @@ index 0000000000000000000000000000000000000000..a35380cfcb0f1e511a58f625e5684c1b
 +    if threads.len() != 1 {
 +        return None;
 +    }
-+    let thread_id = threads.into_iter().next().expect("exactly one thread");
++    let thread_id = *threads.first()?;
 +    matching
 +        .iter()
 +        .filter(|snapshot| snapshot.thread_id == thread_id)
@@ -4177,12 +4201,16 @@ index 0000000000000000000000000000000000000000..a35380cfcb0f1e511a58f625e5684c1b
 +pub(crate) use actions::rewind_scope_selection_params;
 diff --git a/codex-rs/tui/src/rewind/rewind_tests.rs b/codex-rs/tui/src/rewind/rewind_tests.rs
 new file mode 100644
-index 0000000000000000000000000000000000000000..80b304ff28c99d7d6ced13f5da73f6379dc8e586
+index 0000000000000000000000000000000000000000..4f24668e05e02b8998a049c51d80d0941f83a286
 --- /dev/null
 +++ b/codex-rs/tui/src/rewind/rewind_tests.rs
-@@ -0,0 +1,1236 @@
+@@ -0,0 +1,1246 @@
 +use super::*;
 +use pretty_assertions::assert_eq;
++// Hardlink identity, symlink handling, mode bits, and non-UTF-8 names are Unix
++// semantics: the tests that assert on them are gated to Unix below, and Windows
++// keeps only the path-independent snapshot/restore coverage.
++#[cfg(unix)]
 +use std::os::unix::fs::MetadataExt;
 +
 +const TEST_THREAD: &str = "11111111-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
@@ -4464,6 +4492,7 @@ index 0000000000000000000000000000000000000000..80b304ff28c99d7d6ced13f5da73f637
 +    assert!(root.starts_with("/tmp/codex-home/snapshots"));
 +}
 +
++#[cfg(unix)]
 +#[test]
 +fn take_snapshot_deduplicates_content_across_snapshots() {
 +    let codex_home = tempfile::tempdir().expect("codex home");
@@ -4992,6 +5021,7 @@ index 0000000000000000000000000000000000000000..80b304ff28c99d7d6ced13f5da73f637
 +    }
 +}
 +
++#[cfg(unix)]
 +#[test]
 +fn restore_replaces_target_symlink_without_writing_through_it() {
 +    use std::os::unix::fs::symlink as unix_symlink;
@@ -5037,6 +5067,7 @@ index 0000000000000000000000000000000000000000..80b304ff28c99d7d6ced13f5da73f637
 +    );
 +}
 +
++#[cfg(unix)]
 +#[test]
 +fn restore_refuses_symlinked_parent_directory() {
 +    use std::os::unix::fs::symlink as unix_symlink;
@@ -5108,6 +5139,7 @@ index 0000000000000000000000000000000000000000..80b304ff28c99d7d6ced13f5da73f637
 +    );
 +}
 +
++#[cfg(unix)]
 +#[test]
 +fn snapshot_roundtrips_non_utf8_filenames() {
 +    use std::ffi::OsStr;
@@ -5209,6 +5241,7 @@ index 0000000000000000000000000000000000000000..80b304ff28c99d7d6ced13f5da73f637
 +    );
 +}
 +
++#[cfg(unix)]
 +#[test]
 +fn unreadable_file_is_skipped_and_left_alone_on_restore() {
 +    use std::os::unix::fs::PermissionsExt;
@@ -5368,6 +5401,7 @@ index 0000000000000000000000000000000000000000..80b304ff28c99d7d6ced13f5da73f637
 +    );
 +}
 +
++#[cfg(unix)]
 +#[test]
 +fn restore_replaces_read_only_targets() {
 +    use std::os::unix::fs::PermissionsExt;
@@ -5529,10 +5563,10 @@ index 239a121e35c60c2674391c7a796ef0f30a3774f0..878c5fe04a165b32676a2bc4175a441d
  
      #[test]
 diff --git a/codex-rs/tui/tests/suite/worktree_stack.rs b/codex-rs/tui/tests/suite/worktree_stack.rs
-index 52a1c4eaf39145fa00a3e1650ea40c79795b04d8..cfe1b5684b2687e6d7971c31608fc1da9bbdd112 100644
+index 52a1c4eaf39145fa00a3e1650ea40c79795b04d8..95e462913907b8f7da2dad043183c3d26f461077 100644
 --- a/codex-rs/tui/tests/suite/worktree_stack.rs
 +++ b/codex-rs/tui/tests/suite/worktree_stack.rs
-@@ -114,12 +114,16 @@ async fn picker_side_worktree_fork_and_cd_run_on_the_production_stack() -> Resul
+@@ -114,12 +114,22 @@ async fn picker_side_worktree_fork_and_cd_run_on_the_production_stack() -> Resul
      terminal.wait_for_screen("Worked for")?;
      terminal.wait_for_screen("Ask Codex to do anything")?;
  
@@ -5546,9 +5580,15 @@ index 52a1c4eaf39145fa00a3e1650ea40c79795b04d8..cfe1b5684b2687e6d7971c31608fc1da
 +    terminal.wait_for_screen("Choose what to roll back")?;
 +    terminal.write_input(b"\x1b[B")?;
 +    terminal.write_input(b"\r")?;
++    // The scope picker hands off to the transcript picker, which is where the
++    // reverted message is chosen; the revert runs on this second Enter.
++    terminal.wait_for_screen("Browsing transcript")?;
++    terminal.write_input(b"\r")?;
      terminal.wait_for_screen("Conversation reverted to this point")?;
 -    // Leave the leading space unmarked to exercise Escape, then explicitly
 -    // end the paste so the next Enter is an unambiguous submit.
++    // A bare Escape must not consume the first character of the fresh edit.
++    terminal.write_input(b"\x1b[27u")?;
 +    // Leave the leading space unmarked, then end the paste explicitly so the
 +    // next Enter is an unambiguous submit of the restored prompt.
      terminal.write_input(b" \x1b[200~Revised.\x1b[201~")?;
