@@ -1,4 +1,4 @@
-From 5c76ce277bb08cf99c7b0cde1e782a24d5e1c546 Mon Sep 17 00:00:00 2001
+From 4ebfa9a55a775009b34f562e49b623145f002528 Mon Sep 17 00:00:00 2001
 From: ref <ref@localhost>
 Date: Sat, 3 Oct 2026 03:22:22 +0000
 Subject: rewind: add /rewind conversation and workspace rollback
@@ -31,10 +31,10 @@ Subject: rewind: add /rewind conversation and workspace rollback
  .../src/chatwidget/tests/slash_commands.rs    |   45 +-
  codex-rs/tui/src/rewind/actions.rs            |  392 +++++
  codex-rs/tui/src/rewind/mod.rs                | 1407 +++++++++++++++++
- codex-rs/tui/src/rewind/rewind_tests.rs       | 1236 +++++++++++++++
+ codex-rs/tui/src/rewind/rewind_tests.rs       | 1240 +++++++++++++++
  codex-rs/tui/src/slash_command.rs             |   17 +-
  codex-rs/tui/tests/suite/worktree_stack.rs    |   20 +-
- 30 files changed, 4278 insertions(+), 349 deletions(-)
+ 30 files changed, 4282 insertions(+), 349 deletions(-)
  delete mode 100644 codex-rs/tui/src/app/snapshots/codex_tui__app__history_ui__tests__desktop_thread_open_error_history.snap
  delete mode 100644 codex-rs/tui/src/app/snapshots/codex_tui__app__history_ui__tests__desktop_thread_opened_history.snap
  create mode 100644 codex-rs/tui/src/chatwidget/snapshots/codex_tui__chatwidget__tests__rewind_scope_picker.snap
@@ -4205,10 +4205,14 @@ index 0000000000000000000000000000000000000000..bf7b4163f467242d43a50058d6c208d1
 +pub(crate) use actions::rewind_scope_selection_params;
 diff --git a/codex-rs/tui/src/rewind/rewind_tests.rs b/codex-rs/tui/src/rewind/rewind_tests.rs
 new file mode 100644
-index 0000000000000000000000000000000000000000..80b304ff28c99d7d6ced13f5da73f6379dc8e586
+index 0000000000000000000000000000000000000000..f9c118303b08c83ad9aad5030a6fb7089ecc51ab
 --- /dev/null
 +++ b/codex-rs/tui/src/rewind/rewind_tests.rs
-@@ -0,0 +1,1236 @@
+@@ -0,0 +1,1240 @@
++// Test helpers fail the test by panicking, which is what `expect` is for here;
++// the workspace lint denies it in shipping code only.
++#![allow(clippy::expect_used)]
++
 +use super::*;
 +use pretty_assertions::assert_eq;
 +use std::os::unix::fs::MetadataExt;
