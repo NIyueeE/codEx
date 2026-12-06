@@ -32,7 +32,7 @@
 #   light:  queue readme-ascii readme-zh codespell shellcheck blob-size
 #   tree:   queue-tree export package-tests installer-tests boundary
 #           manifests releases-tests type-check config-schema rustfmt
-#           clippy cargo-deny
+#           clippy cargo-deny cargo-shear
 #   full:   release-build tui-tests core-tests
 #
 # Environment
@@ -441,6 +441,17 @@ tree_gate() {
       check cargo-deny "cargo-deny" bash -c "cd '${code_dir}' && cargo deny check"
     else
       skip "cargo-deny" "cargo-deny not installed (CI runs it; cargo install cargo-deny)"
+    fi
+  fi
+
+  # Upstream's rust-ci also denies unused manifest dependencies. Same shape as
+  # cargo-deny: the reusable CI workflow installs the pinned tool, and a local
+  # run uses whatever version is on PATH.
+  if selected cargo-shear; then
+    if has cargo-shear; then
+      check cargo-shear "cargo shear" bash -c "cd '${code_dir}' && cargo shear --deny-warnings"
+    else
+      skip "cargo-shear" "cargo-shear not installed (CI runs it; cargo install cargo-shear)"
     fi
   fi
 }

@@ -24,6 +24,11 @@ jobs:
     uses: ./.github/workflows/cargo-deny.yml
     secrets: inherit
 
+  cargo-shear:
+    name: cargo-shear
+    uses: ./.github/workflows/cargo-shear.yml
+    secrets: inherit
+
   rust-ci:
     name: rust-ci
     uses: ./.github/workflows/rust-ci.yml
@@ -38,6 +43,7 @@ jobs:
     name: Postmerge CI results
     needs:
       - cargo-deny
+      - cargo-shear
       - rust-ci
       - rust-ci-full
     if: ${{ always() }}
