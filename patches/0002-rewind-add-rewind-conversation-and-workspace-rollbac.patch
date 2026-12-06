@@ -1,4 +1,4 @@
-From 4ebfa9a55a775009b34f562e49b623145f002528 Mon Sep 17 00:00:00 2001
+From f2e5a6ed57d325972176df4d3cd4943784c48977 Mon Sep 17 00:00:00 2001
 From: ref <ref@localhost>
 Date: Sat, 3 Oct 2026 03:22:22 +0000
 Subject: rewind: add /rewind conversation and workspace rollback
@@ -30,11 +30,11 @@ Subject: rewind: add /rewind conversation and workspace rollback
  .../chatwidget/tests/composer_submission.rs   |   90 +-
  .../src/chatwidget/tests/slash_commands.rs    |   45 +-
  codex-rs/tui/src/rewind/actions.rs            |  392 +++++
- codex-rs/tui/src/rewind/mod.rs                | 1407 +++++++++++++++++
+ codex-rs/tui/src/rewind/mod.rs                | 1403 +++++++++++++++++
  codex-rs/tui/src/rewind/rewind_tests.rs       | 1240 +++++++++++++++
  codex-rs/tui/src/slash_command.rs             |   17 +-
  codex-rs/tui/tests/suite/worktree_stack.rs    |   20 +-
- 30 files changed, 4282 insertions(+), 349 deletions(-)
+ 30 files changed, 4278 insertions(+), 349 deletions(-)
  delete mode 100644 codex-rs/tui/src/app/snapshots/codex_tui__app__history_ui__tests__desktop_thread_open_error_history.snap
  delete mode 100644 codex-rs/tui/src/app/snapshots/codex_tui__app__history_ui__tests__desktop_thread_opened_history.snap
  create mode 100644 codex-rs/tui/src/chatwidget/snapshots/codex_tui__chatwidget__tests__rewind_scope_picker.snap
@@ -2792,10 +2792,10 @@ index 0000000000000000000000000000000000000000..0c52904427584bf9014d1fec732ff9e8
 +}
 diff --git a/codex-rs/tui/src/rewind/mod.rs b/codex-rs/tui/src/rewind/mod.rs
 new file mode 100644
-index 0000000000000000000000000000000000000000..bf7b4163f467242d43a50058d6c208d1722d9526
+index 0000000000000000000000000000000000000000..40ba82e65515a05481940a3d5a44600c16812be1
 --- /dev/null
 +++ b/codex-rs/tui/src/rewind/mod.rs
-@@ -0,0 +1,1407 @@
+@@ -0,0 +1,1403 @@
 +//! File snapshots for `/rewind`.
 +//!
 +//! Before each user turn the TUI snapshots the workspace so the user can roll
@@ -4192,11 +4192,7 @@ index 0000000000000000000000000000000000000000..bf7b4163f467242d43a50058d6c208d1
 +        .map(|snapshot| (snapshot.thread_id.clone(), snapshot.index))
 +}
 +
-+// The snapshot store materializes objects as hardlinks and byte-identical
-+// restores rely on the recorded mtime coming back exactly, so the suite
-+// asserts Unix filesystem semantics. Windows keeps the feature but only builds
-+// it; the tests run where those guarantees exist.
-+#[cfg(all(test, unix))]
++#[cfg(test)]
 +#[path = "rewind_tests.rs"]
 +mod tests;
 +

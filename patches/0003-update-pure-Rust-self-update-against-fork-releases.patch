@@ -1,4 +1,4 @@
-From 3fd1a09fc22542590c6c19e27202dd9bb7d61eb3 Mon Sep 17 00:00:00 2001
+From 14a5820da469af325833416fc88d3a2bb542c3d7 Mon Sep 17 00:00:00 2001
 From: ref <ref@localhost>
 Date: Sat, 3 Oct 2026 03:22:24 +0000
 Subject: update: pure-Rust self-update against fork releases

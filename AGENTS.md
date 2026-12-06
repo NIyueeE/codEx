@@ -213,13 +213,12 @@ job that is not added here, belongs in that upgrade, not in this list.
 - The nextest-archive fan-out (build once, restore the archive in each shard):
   the fork runs its two Linux jobs and one Windows job directly, which is the
   same command set upstream's shards run, without the archive plumbing.
-- Windows TUI coverage is the full lib suite except two families: `rewind::`
-  (the snapshot store hardlinks objects and restores exact mtimes, which the
-  suite asserts and Windows does not guarantee) and the worktree source-trust
-  assertions in `worktree_startup` / `managed_worktree_tools` (the trust key
-  has not been validated against hosted-runner path spellings such as 8.3
-  short names). Both stay `#[cfg(unix)]` with the reason inline; closing the
-  worktree one needs a Windows fixture, not a weaker assertion.
+- Windows TUI tests: the TUI lib suite asserts Linux path, project-trust,
+  temp-directory, and snapshot semantics that the hosted image does not
+  reproduce (drive `D:` build root, 8.3 temp paths), so the Windows job runs
+  the native compile gate in `check-windows` plus the core suite. Upstream
+  runs the same suite on self-hosted Windows runners; restoring it here needs
+  a matching image, not weaker assertions.
 
 ## Product boundary
 
