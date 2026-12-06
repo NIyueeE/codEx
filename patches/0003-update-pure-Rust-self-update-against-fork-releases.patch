@@ -1,13 +1,15 @@
-From b69db5c1a4ad47fed44124d1b3a06a9fa98bed67 Mon Sep 17 00:00:00 2001
+From 4e2e76747f31d257a3dd8fa4370c05c05d1c2cba Mon Sep 17 00:00:00 2001
 From: ref <ref@localhost>
 Date: Sat, 3 Oct 2026 03:22:24 +0000
 Subject: update: pure-Rust self-update against fork releases
 
 ---
  codex-rs/app-server-daemon/src/lib.rs         |   74 +-
+ .../app-server-daemon/src/managed_install.rs  |    1 +
  .../app-server-daemon/src/manual_update.rs    |  284 ----
  codex-rs/app-server-daemon/src/migration.rs   |  195 ---
  .../app-server-daemon/src/prepare_install.rs  |    4 +-
+ codex-rs/app-server-daemon/src/settings.rs    |   13 -
  codex-rs/app-server-daemon/src/update_loop.rs |  781 +--------
  .../src/update_loop_tests.rs                  | 1391 +----------------
  codex-rs/cli/Cargo.toml                       |    5 +-
@@ -71,7 +73,7 @@ Subject: update: pure-Rust self-update against fork releases
  codex-rs/utils/cli/src/fork.rs                |   59 +
  codex-rs/utils/cli/src/fork_tests.rs          |   32 +
  codex-rs/utils/cli/src/lib.rs                 |    6 +
- 67 files changed, 1958 insertions(+), 7371 deletions(-)
+ 69 files changed, 1959 insertions(+), 7384 deletions(-)
  delete mode 100644 codex-rs/app-server-daemon/src/manual_update.rs
  delete mode 100644 codex-rs/app-server-daemon/src/migration.rs
  delete mode 100644 codex-rs/cli/src/app_cmd.rs
@@ -210,6 +212,18 @@ index fecc94a8dfef8f24c137836e2ce67077c783e788..465c61753def5852d86f85cef1ab309d
 -
      async fn load_settings(&self) -> Result<DaemonSettings> {
          DaemonSettings::load(&self.settings_file).await
+     }
+diff --git a/codex-rs/app-server-daemon/src/managed_install.rs b/codex-rs/app-server-daemon/src/managed_install.rs
+index c7afb4ff8a8ea2efa70db837d8fd4205cd45e77d..606c63fe94d954f4abc9fa48315edfda35e89f19 100644
+--- a/codex-rs/app-server-daemon/src/managed_install.rs
++++ b/codex-rs/app-server-daemon/src/managed_install.rs
+@@ -175,6 +175,7 @@ pub(crate) struct ExecutableIdentity {
+ }
+ 
+ impl ExecutableIdentity {
++    #[cfg(test)]
+     pub(crate) fn same_contents(&self, other: &Self) -> bool {
+         self.digest == other.digest
      }
 diff --git a/codex-rs/app-server-daemon/src/manual_update.rs b/codex-rs/app-server-daemon/src/manual_update.rs
 deleted file mode 100644
@@ -724,6 +738,43 @@ index 31670c3140f451b6ede4ccd3d1cb1ee82cb78c07..7f38cb085b5173a7e5c690f3ccba7acf
      );
      let mut name = if stable && mode == InstallMode::Missing {
          format!("{version}-{target}")
+diff --git a/codex-rs/app-server-daemon/src/settings.rs b/codex-rs/app-server-daemon/src/settings.rs
+index 49d89cfaba2dfece3aac1998ad48cb9b114d9abe..d807a450583951cb80eb45f1e8356242094efcde 100644
+--- a/codex-rs/app-server-daemon/src/settings.rs
++++ b/codex-rs/app-server-daemon/src/settings.rs
+@@ -1,6 +1,5 @@
+ use std::collections::BTreeMap;
+ use std::path::Path;
+-use std::time::Duration;
+ 
+ use anyhow::Context;
+ use anyhow::Result;
+@@ -105,14 +104,6 @@ fn validate_shutdown_grace(seconds: u32) -> Result<()> {
+ }
+ 
+ impl UpdaterSettings {
+-    pub(crate) async fn load(settings_file: &Path) -> Result<Self> {
+-        let settings: StoredSettings = read_settings(settings_file).await?;
+-        validate_shutdown_grace(settings.shutdown_grace_seconds)?;
+-        let settings = settings.updater;
+-        settings.validate()?;
+-        Ok(settings)
+-    }
+-
+     pub(crate) fn validate(&self) -> Result<()> {
+         ensure!(
+             self.update_interval_minutes > 0,
+@@ -120,10 +111,6 @@ impl UpdaterSettings {
+         );
+         Ok(())
+     }
+-
+-    pub(crate) fn update_interval(&self, minute: Duration) -> Duration {
+-        minute * self.update_interval_minutes
+-    }
+ }
+ 
+ impl DaemonSettings {
 diff --git a/codex-rs/app-server-daemon/src/update_loop.rs b/codex-rs/app-server-daemon/src/update_loop.rs
 index 7034cae804159e3a2d6d2c84c0df074920ec2e37..7bd2c1e833f062644f18b102474ad8f71cd90ce0 100644
 --- a/codex-rs/app-server-daemon/src/update_loop.rs

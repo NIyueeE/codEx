@@ -1,4 +1,4 @@
-From c923e255bf84a6d297b8d760d6af43b78f42c195 Mon Sep 17 00:00:00 2001
+From c5590e7737fc682458c96d2e67ba8f6e699ac056 Mon Sep 17 00:00:00 2001
 From: ref <ref@localhost>
 Date: Sat, 3 Oct 2026 03:22:20 +0000
 Subject: chore: codEx workspace lockfile and cargo config
@@ -8,12 +8,15 @@ Subject: chore: codEx workspace lockfile and cargo config
  codex-rs/Cargo.lock                           | 478 +++++++++---------
  codex-rs/Cargo.toml                           |   2 +-
  codex-rs/cli/src/shared_sandbox_launcher.rs   |  11 +-
+ codex-rs/core/src/responses_metadata.rs       |   4 +-
+ codex-rs/core/src/rollout_budget.rs           |   3 +-
+ codex-rs/core/src/session/session.rs          |  11 +-
  .../exec-server/src/server/missing_watch.rs   |   6 +-
  .../src/app/sidebar_open_in_codex_tests.rs    |  12 +-
  .../tui/src/app/tests/safety_buffering.rs     |   5 +-
  codex-rs/utils/pty/src/spawn_helper_tests.rs  |   2 +-
  codex-rs/utils/pty/src/unix_io.rs             |   5 +-
- 9 files changed, 276 insertions(+), 252 deletions(-)
+ 12 files changed, 286 insertions(+), 260 deletions(-)
 
 diff --git a/codex-rs/.config/nextest.toml b/codex-rs/.config/nextest.toml
 index 3ed6ec35d4ecf2dc8335a178330167767093a289..c32c539e903766ca8ffa2fed2fb813cf1866c24d 100644
@@ -2142,6 +2145,57 @@ index 2c2bee030569ef73bd6911f4fc7e58ef8b8a3231..a5415b8819fd2a224d4cd9fbcbdf4634
      let mut stdout = controller_stdout()?;
      let writer = tokio::spawn(async move {
          while let Some(value) = out_rx.recv().await {
+diff --git a/codex-rs/core/src/responses_metadata.rs b/codex-rs/core/src/responses_metadata.rs
+index 25e03bf6b2b54339b8bee68361c8505a888fda93..36af8945c1f0faa9317272165dbd6c890a3f6f15 100644
+--- a/codex-rs/core/src/responses_metadata.rs
++++ b/codex-rs/core/src/responses_metadata.rs
+@@ -358,7 +358,9 @@ impl CodexResponsesMetadata {
+         serde_json::to_value(self.turn_metadata_payload()).ok()
+     }
+ 
+-    pub(crate) fn client_metadata(&self, include_internal: bool) -> HashMap<String, String> {
++    /// `include_internal` is accepted for the callers that still pass it; 0.174
++    /// emits no internal-only headers, so the value no longer changes output.
++    pub(crate) fn client_metadata(&self, _include_internal: bool) -> HashMap<String, String> {
+         let mut client_metadata = HashMap::from([
+             (
+                 X_CODEX_INSTALLATION_ID_HEADER.to_string(),
+diff --git a/codex-rs/core/src/rollout_budget.rs b/codex-rs/core/src/rollout_budget.rs
+index 85469be71c41f5195d433bc00ec3f9c144575030..87f75b28262326edc6be65109cb8739d7e509479 100644
+--- a/codex-rs/core/src/rollout_budget.rs
++++ b/codex-rs/core/src/rollout_budget.rs
+@@ -141,8 +141,7 @@ impl RolloutBudget {
+             return self.reject_overflow(&state, "totalBudgetUsed");
+         };
+         state.posted = posted;
+-        let enforcement = self.enforce_posted_limit(&state);
+-        enforcement
++        self.enforce_posted_limit(&state)
+     }
+ 
+     fn reject_overflow(&self, state: &RolloutBudgetState, field: &str) -> CodexResult<()> {
+diff --git a/codex-rs/core/src/session/session.rs b/codex-rs/core/src/session/session.rs
+index a9bc63cda2ea8433a031974956e263ebe6023117..9afb3d867a0966a560d635861aeef62a2a45b66b 100644
+--- a/codex-rs/core/src/session/session.rs
++++ b/codex-rs/core/src/session/session.rs
+@@ -1876,11 +1876,12 @@ impl Session {
+             let mut account = crate::rollout_budget::ThreadBudgetAccount::Shared(Arc::clone(
+                 &local_agent_runtime.rollout_budget,
+             ));
+-            if startup_error.is_none() && matches!(&agent_runtime, AgentRuntimeServices::Controller) {
+-                if let Some(native) = agent_control.native_rollout_budget() {
+-                    local_agent_runtime.rollout_budget = Arc::clone(&native);
+-                    account = crate::rollout_budget::ThreadBudgetAccount::Native(native);
+-                }
++            if startup_error.is_none()
++                && matches!(&agent_runtime, AgentRuntimeServices::Controller)
++                && let Some(native) = agent_control.native_rollout_budget()
++            {
++                local_agent_runtime.rollout_budget = Arc::clone(&native);
++                account = crate::rollout_budget::ThreadBudgetAccount::Native(native);
+             }
+             let budget_policy = crate::rollout_budget::ThreadBudgetPolicy::new(
+                 account,
 diff --git a/codex-rs/exec-server/src/server/missing_watch.rs b/codex-rs/exec-server/src/server/missing_watch.rs
 index 77be7992b0aba526858c64fbae0bf0abb04eced4..542afa2ff2060dd19d9a7d63b54c146c472a7f78 100644
 --- a/codex-rs/exec-server/src/server/missing_watch.rs
