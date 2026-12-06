@@ -1,4 +1,4 @@
-From 12a54cda3dd60a474fc0ee048fab7b2712d71d72 Mon Sep 17 00:00:00 2001
+From 161e1ebc11e8f410cef0800c6b9f6eed6a9e8e66 Mon Sep 17 00:00:00 2001
 From: ref <ref@localhost>
 Date: Sat, 3 Oct 2026 03:22:20 +0000
 Subject: chore: codEx workspace lockfile and cargo config
@@ -9,7 +9,9 @@ Subject: chore: codEx workspace lockfile and cargo config
  codex-rs/Cargo.toml                           |   2 +-
  .../src/app/sidebar_open_in_codex_tests.rs    |  12 +-
  .../tui/src/app/tests/safety_buffering.rs     |   5 +-
- 5 files changed, 259 insertions(+), 244 deletions(-)
+ codex-rs/utils/pty/src/spawn_helper_tests.rs  |   2 +-
+ codex-rs/utils/pty/src/unix_io.rs             |   5 +-
+ 7 files changed, 264 insertions(+), 246 deletions(-)
 
 diff --git a/codex-rs/.config/nextest.toml b/codex-rs/.config/nextest.toml
 index 3ed6ec35d4ecf2dc8335a178330167767093a289..c32c539e903766ca8ffa2fed2fb813cf1866c24d 100644
@@ -2149,3 +2151,32 @@ index 4f68c1baead19edbda6c8b739db0eb9af206c466..bec608fd5119c1314ba61fa7d85d76d5
      assert_eq!(retry_goal.objective, RETRY_GOAL);
      assert!(retry_goal.tokens_used >= expected_source_tokens);
      assert!(retry_goal.time_used_seconds >= source_goal.time_used_seconds);
+diff --git a/codex-rs/utils/pty/src/spawn_helper_tests.rs b/codex-rs/utils/pty/src/spawn_helper_tests.rs
+index c35e6b189432c06c16ee6fb995c81dd82b7a66a2..f8cfd70f63afff70f1f59da06357663ac917d026 100644
+--- a/codex-rs/utils/pty/src/spawn_helper_tests.rs
++++ b/codex-rs/utils/pty/src/spawn_helper_tests.rs
+@@ -162,7 +162,7 @@ async fn helper_target_dies_when_parent_is_killed() -> anyhow::Result<()> {
+         .expect("child reports its PID after verifying PDEATHSIG")
+         .parse::<libc::pid_t>()?;
+     // The fixture child waits on the cleanup pipe while its parent is alive.
+-    let child = tokio::io::unix::AsyncFd::new(open_pidfd(pid)?)?;
++    let child = unsafe { tokio::io::unix::AsyncFd::register(open_pidfd(pid)?) }?;
+     parent.kill().await?;
+     let stopped = tokio::time::timeout(Duration::from_secs(5), child.readable()).await;
+     drop(cleanup);
+diff --git a/codex-rs/utils/pty/src/unix_io.rs b/codex-rs/utils/pty/src/unix_io.rs
+index 315c2b656afd7f999d917ba3139f874b69c9a67c..eed82f020651d941ca8c00f2c226bc5f188e4eb1 100644
+--- a/codex-rs/utils/pty/src/unix_io.rs
++++ b/codex-rs/utils/pty/src/unix_io.rs
+@@ -35,7 +35,10 @@ impl PtyIo {
+         // Async tasks can be aborted even when a detached child keeps the PTY open
+         // or the output channel is full; blocking read/send tasks cannot.
+         // AsyncFd panics if the current runtime has no I/O driver.
+-        let fd = std::panic::catch_unwind(move || AsyncFd::new(File::from(fd)))
++        // The file owns the descriptor for the AsyncFd's lifetime, which is the
++        // I/O-safety contract `register` asks the caller to uphold.
++        let register = move || unsafe { AsyncFd::register(File::from(fd)) };
++        let fd = std::panic::catch_unwind(register)
+             .map_err(|_| io::Error::other("PTY I/O requires a Tokio runtime with I/O enabled"))??;
+         Ok(Self { fd: Arc::new(fd) })
+     }

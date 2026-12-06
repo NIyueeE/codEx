@@ -1,4 +1,4 @@
-From 0a63974a0e7af3117a7d2d7843f764c8b7716c13 Mon Sep 17 00:00:00 2001
+From d2735ee468de9b5476dca4775e70569bd1cdd060 Mon Sep 17 00:00:00 2001
 From: ref <ref@localhost>
 Date: Sat, 3 Oct 2026 03:22:22 +0000
 Subject: rewind: add /rewind conversation and workspace rollback
