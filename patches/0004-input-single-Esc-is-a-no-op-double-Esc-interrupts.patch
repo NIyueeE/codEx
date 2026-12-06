@@ -1,4 +1,4 @@
-From d7cf37f8da2dd8556cf29b06cd8cb6d1b52df407 Mon Sep 17 00:00:00 2001
+From a484b84fcdd481bb920bdea6c4410e8cd005f3bf Mon Sep 17 00:00:00 2001
 From: ref <ref@localhost>
 Date: Sat, 3 Oct 2026 03:22:28 +0000
 Subject: input: single Esc is a no-op, double Esc interrupts
@@ -98,6 +98,7 @@ Subject: input: single Esc is a no-op, double Esc interrupts
  ...et__tests__status_modal_configuration.snap |   2 +-
  ...twidget__tests__status_modal_overview.snap |   6 +-
  ...__tests__status_modal_scrolled_narrow.snap |  10 +-
+ ...atwidget__tests__status_modal_session.snap |   2 +-
  ...atwidget__tests__status_widget_active.snap |   2 +-
  ...idget__tests__stop_hook_retry_working.snap |   2 +-
  ...dget__tests__streaming_interrupt_hint.snap |  10 +-
@@ -153,7 +154,7 @@ Subject: input: single Esc is a no-op, double Esc interrupts
  ...hly_credit_details_in_narrow_terminal.snap |   2 +-
  codex-rs/tui/src/status_indicator_widget.rs   |  23 +++-
  ..._shortcut_tips_render_at_narrow_width.snap |   6 +-
- 149 files changed, 835 insertions(+), 688 deletions(-)
+ 150 files changed, 836 insertions(+), 689 deletions(-)
  rename codex-rs/tui/src/bottom_pane/snapshots/{codex_tui__bottom_pane__chat_composer__tests__footer_mode_ctrl_c_then_esc_hint.snap => codex_tui__bottom_pane__chat_composer__tests__footer_mode_ctrl_c_hint_survives_esc.snap} (89%)
  rename codex-rs/tui/src/bottom_pane/snapshots/{codex_tui__bottom_pane__chat_composer__tests__footer_mode_esc_hint_backtrack.snap => codex_tui__bottom_pane__chat_composer__tests__footer_mode_ctrl_c_interrupt.snap} (89%)
  rename codex-rs/tui/src/bottom_pane/snapshots/{codex_tui__bottom_pane__chat_composer__tests__footer_mode_esc_hint_from_overlay.snap => codex_tui__bottom_pane__chat_composer__tests__footer_mode_esc_closes_shortcut_overlay.snap} (97%)
@@ -3200,6 +3201,19 @@ index 33b2a2f60264492fc3975117f3bb1f9c8a61126f..e285cc6503e4daa1d6c2d86e7586d4dc
  
    ‹  Configuration   Session
                pending work    ↑
+diff --git a/codex-rs/tui/src/chatwidget/snapshots/codex_tui__chatwidget__tests__status_modal_session.snap b/codex-rs/tui/src/chatwidget/snapshots/codex_tui__chatwidget__tests__status_modal_session.snap
+index 686d538fdc95674e841372c383a5720e6fb10292..6de82af453e1fe489ca34308ab3b699613748f6a 100644
+--- a/codex-rs/tui/src/chatwidget/snapshots/codex_tui__chatwidget__tests__status_modal_session.snap
++++ b/codex-rs/tui/src/chatwidget/snapshots/codex_tui__chatwidget__tests__status_modal_session.snap
+@@ -2,7 +2,7 @@
+ source: tui/src/chatwidget/tests/status_command_tests.rs
+ expression: session
+ ---
+-  >_ Session status                                                     vVERSION
++  >_ Session status                                                   vVERSION
+ 
+    Overview   Configuration   Session
+ 
 diff --git a/codex-rs/tui/src/chatwidget/snapshots/codex_tui__chatwidget__tests__status_widget_active.snap b/codex-rs/tui/src/chatwidget/snapshots/codex_tui__chatwidget__tests__status_widget_active.snap
 index 7b89d08f31d03766c6dc2f7376a11d70bbbe23a1..09ba4b8ca40c35967e73b65c629565fba232e793 100644
 --- a/codex-rs/tui/src/chatwidget/snapshots/codex_tui__chatwidget__tests__status_widget_active.snap

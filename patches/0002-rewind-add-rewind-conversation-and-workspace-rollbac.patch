@@ -1,4 +1,4 @@
-From 1f435ed67beaaaf60156eebf679030b1f2375f7f Mon Sep 17 00:00:00 2001
+From 57f24aa5b8ad22bd804297c892d89fcc643c2bb7 Mon Sep 17 00:00:00 2001
 From: ref <ref@localhost>
 Date: Sat, 3 Oct 2026 03:22:22 +0000
 Subject: rewind: add /rewind conversation and workspace rollback
@@ -18,7 +18,7 @@ Subject: rewind: add /rewind conversation and workspace rollback
  ...ts__desktop_thread_open_error_history.snap |    5 -
  ..._tests__desktop_thread_opened_history.snap |    5 -
  codex-rs/tui/src/app/tests.rs                 |  639 +++++++-
- codex-rs/tui/src/app/tests/turn_submission.rs |    3 +
+ codex-rs/tui/src/app/tests/turn_submission.rs |    5 +-
  codex-rs/tui/src/app_backtrack.rs             |  137 +-
  codex-rs/tui/src/app_event.rs                 |   61 +-
  codex-rs/tui/src/chatwidget.rs                |   22 +-
@@ -33,7 +33,7 @@ Subject: rewind: add /rewind conversation and workspace rollback
  codex-rs/tui/src/rewind/mod.rs                | 1405 +++++++++++++++++
  codex-rs/tui/src/rewind/rewind_tests.rs       | 1236 +++++++++++++++
  codex-rs/tui/src/slash_command.rs             |   17 +-
- 29 files changed, 4247 insertions(+), 334 deletions(-)
+ 29 files changed, 4248 insertions(+), 335 deletions(-)
  delete mode 100644 codex-rs/tui/src/app/snapshots/codex_tui__app__history_ui__tests__desktop_thread_open_error_history.snap
  delete mode 100644 codex-rs/tui/src/app/snapshots/codex_tui__app__history_ui__tests__desktop_thread_opened_history.snap
  create mode 100644 codex-rs/tui/src/chatwidget/snapshots/codex_tui__chatwidget__tests__rewind_scope_picker.snap
@@ -1420,7 +1420,7 @@ index 84c5b7f32f95c40ce47d2274c592fd5e3705bdf9..034fc554a82d22726bc2f8cf3be76e2d
      Box::pin(crate::start_embedded_app_server_for_picker(&app.config)).await
  }
 diff --git a/codex-rs/tui/src/app/tests/turn_submission.rs b/codex-rs/tui/src/app/tests/turn_submission.rs
-index cc7e0d0ca73cddc3f8644d5a8e1caec312d7b20b..b1c6bbcc3758356071b772030a77067838f69236 100644
+index cc7e0d0ca73cddc3f8644d5a8e1caec312d7b20b..019f827e8f05aa57c2563403bca43c3a57f8b773 100644
 --- a/codex-rs/tui/src/app/tests/turn_submission.rs
 +++ b/codex-rs/tui/src/app/tests/turn_submission.rs
 @@ -174,6 +174,9 @@ async fn turn_start_failure_is_shown_without_exiting() -> Result<()> {
@@ -1433,6 +1433,15 @@ index cc7e0d0ca73cddc3f8644d5a8e1caec312d7b20b..b1c6bbcc3758356071b772030a770678
      let thread_id = ThreadId::from_string("123e4567-e89b-12d3-a456-426614174000")?;
      app_server.side_chat_fork_names.insert(thread_id, None);
      app.active_thread_id = Some(thread_id);
+@@ -620,7 +623,7 @@ async fn interrupt_after_steer_commit_follows_the_displayed_preview() -> Result<
+                         /*width*/ 80,
+                     );
+                     insta::allow_duplicates! {
+-                        insta::assert_snapshot!(pane.lines().last().unwrap().trim(), @"Message received. Ignored one interrupt.");
++                        insta::assert_snapshot!(pane.lines().last().unwrap().trim(), @"esc again to stop reply");
+                     }
+                 }
+                 app.handle_tui_event(&mut tui, &mut server, TuiEvent::Key(esc))
 diff --git a/codex-rs/tui/src/app_backtrack.rs b/codex-rs/tui/src/app_backtrack.rs
 index 3d47220c37db6aeb83d29b71e0245db7bf1403b5..5b9f8a4c752eec0004afe5a57dd870fb369e3f35 100644
 --- a/codex-rs/tui/src/app_backtrack.rs
