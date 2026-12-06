@@ -130,6 +130,16 @@ CI file ownership belongs to the fork, but upstream owns their content: jobs,
 steps, commands, and prerequisites. Narrow, never re-derive. A red check is
 diagnosed, not edited; only a genuine runner divergence justifies an edit.
 
+**Following upstream starts here.** The first step of every `update.sh` run is
+the CI-parity audit, before source conflicts, before snapshots, before the
+queue is exported: diff each retained `.github` file against the new base tag,
+compare job and step lists for the workflows the fork keeps, and list every
+upstream job, step, and command the fork does not run. Each one is either
+ported in the same upgrade, or written down in the upgrade commit as a gap
+with the reason it is out of scope. An upgrade that lands with an unexamined
+upstream check is incomplete even when every fork gate is green, because the
+fork's own gates are exactly what that divergence silently weakened.
+
 - `.github/` is the fork's own copy, refreshed from upstream on every
   `update.sh` run: diff each workflow, action, and script the fork keeps
   against the new base tag and carry upstream's version forward unless the
