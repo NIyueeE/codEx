@@ -1,4 +1,4 @@
-From 197b75c5c53c88b5c8260726944d37e7da6d58e4 Mon Sep 17 00:00:00 2001
+From 14a3e5b7f1b926b86d0967d99db031fbc9f73f6f Mon Sep 17 00:00:00 2001
 From: ref <ref@localhost>
 Date: Sat, 3 Oct 2026 03:22:28 +0000
 Subject: input: single Esc is a no-op, double Esc interrupts
@@ -34,6 +34,7 @@ Subject: input: single Esc is a no-op, double Esc interrupts
  ...shortcut_help_follows_runtime_binding.snap |  51 ++++-----
  ...ce__tests__shortcut_help_above_narrow.snap |  15 ++-
  ...face__tests__shortcut_help_above_wide.snap |  17 ++-
+ .../src/bottom_pane/chat_composer/sparkle.rs  |   6 -
  codex-rs/tui/src/bottom_pane/footer.rs        | 106 +++---------------
  codex-rs/tui/src/bottom_pane/mod.rs           |  86 +++++++++-----
  .../src/bottom_pane/pending_input_preview.rs  |  22 +++-
@@ -64,6 +65,7 @@ Subject: input: single Esc is a no-op, double Esc interrupts
  ...__actionable_banner_with_composer_gap.snap |   2 +-
  codex-rs/tui/src/chatwidget/constructor.rs    |   1 +
  codex-rs/tui/src/chatwidget/interaction.rs    |  70 +++++++++++-
+ codex-rs/tui/src/chatwidget/session_flow.rs   |   4 -
  ..._review_denied_renders_denied_request.snap |   2 +-
  ...w_timed_out_renders_timed_out_request.snap |   2 +-
  ...exec_and_status_layout_vt100_snapshot.snap |   2 +-
@@ -154,7 +156,7 @@ Subject: input: single Esc is a no-op, double Esc interrupts
  ...hly_credit_details_in_narrow_terminal.snap |   2 +-
  codex-rs/tui/src/status_indicator_widget.rs   |  23 +++-
  ..._shortcut_tips_render_at_narrow_width.snap |   6 +-
- 150 files changed, 843 insertions(+), 689 deletions(-)
+ 152 files changed, 843 insertions(+), 699 deletions(-)
  rename codex-rs/tui/src/bottom_pane/snapshots/{codex_tui__bottom_pane__chat_composer__tests__footer_mode_ctrl_c_then_esc_hint.snap => codex_tui__bottom_pane__chat_composer__tests__footer_mode_ctrl_c_hint_survives_esc.snap} (89%)
  rename codex-rs/tui/src/bottom_pane/snapshots/{codex_tui__bottom_pane__chat_composer__tests__footer_mode_esc_hint_backtrack.snap => codex_tui__bottom_pane__chat_composer__tests__footer_mode_ctrl_c_interrupt.snap} (89%)
  rename codex-rs/tui/src/bottom_pane/snapshots/{codex_tui__bottom_pane__chat_composer__tests__footer_mode_esc_hint_from_overlay.snap => codex_tui__bottom_pane__chat_composer__tests__footer_mode_esc_closes_shortcut_overlay.snap} (97%)
@@ -1423,6 +1425,23 @@ index a752c746ffc7327993990d501876992cd97e9266..b5bb8587b349d1d71ba47b3a4daf8a87
  
    /keymap customize
  
+diff --git a/codex-rs/tui/src/bottom_pane/chat_composer/sparkle.rs b/codex-rs/tui/src/bottom_pane/chat_composer/sparkle.rs
+index 9734c3e99b093ed342440389f7b068dec4e69cac..8d82cd471c01f0345470d07f84542bb199722434 100644
+--- a/codex-rs/tui/src/bottom_pane/chat_composer/sparkle.rs
++++ b/codex-rs/tui/src/bottom_pane/chat_composer/sparkle.rs
+@@ -121,12 +121,6 @@ impl BottomPane {
+         self.composer.dismiss_sparkle();
+     }
+ 
+-    pub(crate) fn prepare_composer_sparkle_key(&self, key: KeyEvent) {
+-        if !self.has_active_view() {
+-            self.composer.prepare_sparkle_key(key);
+-        }
+-    }
+-
+     pub(crate) fn inherit_startup_sparkle(&self, draft: SparkleDraft) {
+         if self.composer.sparkle.draft.get() == SparkleDraft::Untouched
+             && draft != SparkleDraft::Untouched
 diff --git a/codex-rs/tui/src/bottom_pane/footer.rs b/codex-rs/tui/src/bottom_pane/footer.rs
 index 25365c0f61a796849f8b35e9682fc8b252eae06a..ea9b331b8ea4fb5c5c0144d6edfdb56e55a778e8 100644
 --- a/codex-rs/tui/src/bottom_pane/footer.rs
@@ -2631,6 +2650,21 @@ index f638fa97b6950c9f69be260292e5cef75ce51f9a..68c772813fc24a8eb27311be34f9daa3
      // Review mode counts as cancellable work so Ctrl+C interrupts instead of quitting.
      fn is_cancellable_work_active(&self) -> bool {
          self.bottom_pane.is_task_running() || self.review.is_review_mode
+diff --git a/codex-rs/tui/src/chatwidget/session_flow.rs b/codex-rs/tui/src/chatwidget/session_flow.rs
+index d1303d83cd1672a549144c24f142d740f9b52c15..8921a586e308e246f7709e78f869d0f1d16625df 100644
+--- a/codex-rs/tui/src/chatwidget/session_flow.rs
++++ b/codex-rs/tui/src/chatwidget/session_flow.rs
+@@ -49,10 +49,6 @@ impl ChatWidget {
+         self.bottom_pane.set_sparkle_terminal_focus(focused);
+     }
+ 
+-    pub(crate) fn prepare_composer_sparkle_key(&self, key: KeyEvent) {
+-        self.bottom_pane.prepare_composer_sparkle_key(key);
+-    }
+-
+     pub(crate) fn sparkle_thread_for_picker_action(&self, model: &str) -> Option<ThreadId> {
+         self.thread_id()
+             .filter(|_| BottomPane::is_sparkle_model(model))
 diff --git a/codex-rs/tui/src/chatwidget/snapshots/codex_tui__chatwidget__tests__app_server_guardian_review_denied_renders_denied_request.snap b/codex-rs/tui/src/chatwidget/snapshots/codex_tui__chatwidget__tests__app_server_guardian_review_denied_renders_denied_request.snap
 index ffa08562c789842b172fa33e5db6b0bf486a69e8..7d7c5e143f27b1b92913d2325bed0982437bc466 100644
 --- a/codex-rs/tui/src/chatwidget/snapshots/codex_tui__chatwidget__tests__app_server_guardian_review_denied_renders_denied_request.snap

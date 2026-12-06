@@ -1,4 +1,4 @@
-From ca9de5c878d0e4841597baff529e5536438ca521 Mon Sep 17 00:00:00 2001
+From 5bd8657ff2b7fb99ac5f36d4aa815acbd9da6ebe Mon Sep 17 00:00:00 2001
 From: ref <ref@localhost>
 Date: Sat, 3 Oct 2026 03:22:22 +0000
 Subject: rewind: add /rewind conversation and workspace rollback
@@ -19,7 +19,7 @@ Subject: rewind: add /rewind conversation and workspace rollback
  ..._tests__desktop_thread_opened_history.snap |    5 -
  codex-rs/tui/src/app/tests.rs                 |  639 +++++++-
  codex-rs/tui/src/app/tests/turn_submission.rs |    5 +-
- codex-rs/tui/src/app_backtrack.rs             |  137 +-
+ codex-rs/tui/src/app_backtrack.rs             |  150 +-
  codex-rs/tui/src/app_event.rs                 |   61 +-
  codex-rs/tui/src/chatwidget.rs                |   22 +-
  codex-rs/tui/src/chatwidget/input_queue.rs    |    9 +
@@ -34,7 +34,7 @@ Subject: rewind: add /rewind conversation and workspace rollback
  codex-rs/tui/src/rewind/rewind_tests.rs       | 1236 +++++++++++++++
  codex-rs/tui/src/slash_command.rs             |   17 +-
  codex-rs/tui/tests/suite/worktree_stack.rs    |   14 +-
- 30 files changed, 4257 insertions(+), 340 deletions(-)
+ 30 files changed, 4264 insertions(+), 346 deletions(-)
  delete mode 100644 codex-rs/tui/src/app/snapshots/codex_tui__app__history_ui__tests__desktop_thread_open_error_history.snap
  delete mode 100644 codex-rs/tui/src/app/snapshots/codex_tui__app__history_ui__tests__desktop_thread_opened_history.snap
  create mode 100644 codex-rs/tui/src/chatwidget/snapshots/codex_tui__chatwidget__tests__rewind_scope_picker.snap
@@ -1444,7 +1444,7 @@ index cc7e0d0ca73cddc3f8644d5a8e1caec312d7b20b..019f827e8f05aa57c2563403bca43c3a
                  }
                  app.handle_tui_event(&mut tui, &mut server, TuiEvent::Key(esc))
 diff --git a/codex-rs/tui/src/app_backtrack.rs b/codex-rs/tui/src/app_backtrack.rs
-index 3d47220c37db6aeb83d29b71e0245db7bf1403b5..5b9f8a4c752eec0004afe5a57dd870fb369e3f35 100644
+index 3d47220c37db6aeb83d29b71e0245db7bf1403b5..f370299b3c4c86aa1fa9ea964c0735dfd9a9d6ed 100644
 --- a/codex-rs/tui/src/app_backtrack.rs
 +++ b/codex-rs/tui/src/app_backtrack.rs
 @@ -57,7 +57,17 @@ const NO_PREVIOUS_MESSAGE_TO_EDIT: &str = "No previous message to edit.";
@@ -1507,7 +1507,19 @@ index 3d47220c37db6aeb83d29b71e0245db7bf1403b5..5b9f8a4c752eec0004afe5a57dd870fb
      /// Route overlay events, reserving backtracking for the transcript overlay.
      ///
      /// If browsing is active, Left/Right steps selection, Esc cancels, and Enter
-@@ -156,6 +193,16 @@ impl App {
+@@ -141,6 +178,11 @@ impl App {
+     }
+ 
+     /// Handle global Esc presses for backtracking when no overlay is present.
++    ///
++    /// codEx routes a single Esc to the interrupt window and reaches the same
++    /// overlay through `/rewind`, so the Esc entry point stays only for the
++    /// tests that model upstream's gesture.
++    #[cfg(test)]
+     pub(crate) fn handle_backtrack_esc_key(&mut self, tui: &mut tui::Tui) {
+         if !self.chat_widget.composer_is_empty() {
+             return;
+@@ -156,6 +198,16 @@ impl App {
  
      /// Revert the current thread before the selected prompt.
      pub(crate) fn apply_backtrack_selection(&mut self, selection: BacktrackSelection) {
@@ -1524,7 +1536,7 @@ index 3d47220c37db6aeb83d29b71e0245db7bf1403b5..5b9f8a4c752eec0004afe5a57dd870fb
          if self.chat_widget.side_conversation_active() {
              self.reset_backtrack_state();
              self.chat_widget
-@@ -177,6 +224,7 @@ impl App {
+@@ -177,6 +229,7 @@ impl App {
                  thread_id: selection.thread_id,
                  selected_cell: Arc::clone(&self.transcript_cells[index]),
                  prompt: selection.prompt,
@@ -1532,7 +1544,12 @@ index 3d47220c37db6aeb83d29b71e0245db7bf1403b5..5b9f8a4c752eec0004afe5a57dd870fb
              });
      }
  
-@@ -271,9 +319,6 @@ impl App {
+@@ -267,16 +320,15 @@ impl App {
+     }
+ 
+     /// Initialize backtrack state and show composer hint.
++    #[cfg(test)]
+     fn prime_backtrack(&mut self) {
          self.backtrack.primed = true;
          self.backtrack.nth_user_message = usize::MAX;
          self.backtrack.base_id = self.chat_widget.thread_id();
@@ -1542,7 +1559,11 @@ index 3d47220c37db6aeb83d29b71e0245db7bf1403b5..5b9f8a4c752eec0004afe5a57dd870fb
      }
  
      /// Open overlay and begin backtrack preview flow (first step + highlight).
-@@ -289,8 +334,6 @@ impl App {
++    #[cfg(test)]
+     fn open_backtrack_preview(&mut self, tui: &mut tui::Tui) {
+         if !has_backtrack_target(&self.transcript_cells) && !self.scrollback_has_older_history {
+             self.reset_backtrack_state();
+@@ -289,8 +341,6 @@ impl App {
          self.open_transcript_overlay(tui);
          self.backtrack.overlay_preview_active = true;
          self.set_browsing_details(/*detailed*/ false);
@@ -1551,7 +1572,7 @@ index 3d47220c37db6aeb83d29b71e0245db7bf1403b5..5b9f8a4c752eec0004afe5a57dd870fb
          self.step_backtrack_and_highlight(tui);
      }
  
-@@ -501,14 +544,42 @@ impl App {
+@@ -501,25 +551,47 @@ impl App {
          Ok(())
      }
  
@@ -1598,7 +1619,18 @@ index 3d47220c37db6aeb83d29b71e0245db7bf1403b5..5b9f8a4c752eec0004afe5a57dd870fb
          tui.frame_requester().schedule_frame();
      }
  
-@@ -527,14 +598,21 @@ impl App {
+     /// Confirm a primed backtrack from the main view (no overlay visible).
+     /// Computes the prompt state from the selected user message.
+-    pub(crate) fn confirm_backtrack_from_main(&mut self) -> Option<BacktrackSelection> {
+-        let selection = self.backtrack_selection(self.backtrack.nth_user_message);
+-        self.reset_backtrack_state();
+-        selection
+-    }
+-
+     /// Clear all backtrack-related state and composer hints.
+     pub(crate) fn reset_backtrack_state(&mut self) {
+         self.backtrack.origin = None;
+@@ -527,14 +599,21 @@ impl App {
          self.backtrack.overlay_preview_active = false;
          self.backtrack.base_id = None;
          self.backtrack.nth_user_message = usize::MAX;
@@ -1623,7 +1655,7 @@ index 3d47220c37db6aeb83d29b71e0245db7bf1403b5..5b9f8a4c752eec0004afe5a57dd870fb
              return None;
          }
  
-@@ -552,7 +630,7 @@ impl App {
+@@ -552,7 +631,7 @@ impl App {
              .collect();
  
          Some(BacktrackSelection {
@@ -1632,7 +1664,7 @@ index 3d47220c37db6aeb83d29b71e0245db7bf1403b5..5b9f8a4c752eec0004afe5a57dd870fb
              nth_user_message,
              prompt: UserMessage {
                  text: selected.message.clone(),
-@@ -563,6 +641,23 @@ impl App {
+@@ -563,6 +642,23 @@ impl App {
              },
          })
      }
@@ -1656,7 +1688,7 @@ index 3d47220c37db6aeb83d29b71e0245db7bf1403b5..5b9f8a4c752eec0004afe5a57dd870fb
  }
  
  /// Keep a boundary for each paged turn, including metadata-only gaps.
-@@ -765,6 +860,20 @@ pub(crate) fn nth_user_position(
+@@ -765,6 +861,20 @@ pub(crate) fn nth_user_position(
          .find_map(|(i, idx)| (i == nth).then_some(idx))
  }
  
@@ -1864,7 +1896,7 @@ index 4be82b889cb2fc7ed55c519848d14968d8d62d39..8ac126165a5028b580f6a4b7bb3a568c
      }
  }
 diff --git a/codex-rs/tui/src/chatwidget/input_submission.rs b/codex-rs/tui/src/chatwidget/input_submission.rs
-index 6cac15396896c245e1b5004ee002bd739b88d918..b638cb8515d06b334add37bb6545f8ab745079ef 100644
+index 6cac15396896c245e1b5004ee002bd739b88d918..b3f0e0ce3bca891f82692a50b4528351bbc56094 100644
 --- a/codex-rs/tui/src/chatwidget/input_submission.rs
 +++ b/codex-rs/tui/src/chatwidget/input_submission.rs
 @@ -1,9 +1,24 @@
@@ -1938,7 +1970,7 @@ index 6cac15396896c245e1b5004ee002bd739b88d918..b638cb8515d06b334add37bb6545f8ab
 +            );
 +            return;
 +        }
-+        let Some(thread_id) = self.thread_id.as_ref().map(|id| id.to_string()) else {
++        let Some(thread_id) = self.thread_id.as_ref().map(ToString::to_string) else {
 +            tracing::warn!("failed to take rewind snapshot: no active thread");
 +            return;
 +        };
@@ -2734,7 +2766,7 @@ index 0000000000000000000000000000000000000000..7b560029af47b8c3165dfbb9874d6a7f
 +}
 diff --git a/codex-rs/tui/src/rewind/mod.rs b/codex-rs/tui/src/rewind/mod.rs
 new file mode 100644
-index 0000000000000000000000000000000000000000..6efbfdcc8b4311b31eb57544e71819d53ce293e5
+index 0000000000000000000000000000000000000000..a35380cfcb0f1e511a58f625e5684c1b95cad57c
 --- /dev/null
 +++ b/codex-rs/tui/src/rewind/mod.rs
 @@ -0,0 +1,1405 @@
@@ -3051,11 +3083,11 @@ index 0000000000000000000000000000000000000000..6efbfdcc8b4311b31eb57544e71819d5
 +                    // so one unreadable subtree does not disable rewind for
 +                    // the entire workspace. Only errors without a usable path
 +                    // abort the snapshot.
-+                    if let Some(path) = walk_error_path(&err) {
-+                        if let Ok(relative) = path.strip_prefix(cwd) {
-+                            record_skip(&mut skipped, &mut skipped_paths, relative);
-+                            continue;
-+                        }
++                    if let Some(path) = walk_error_path(&err)
++                        && let Ok(relative) = path.strip_prefix(cwd)
++                    {
++                        record_skip(&mut skipped, &mut skipped_paths, relative);
++                        continue;
 +                    }
 +                    return Err(io::Error::other(err));
 +                }
