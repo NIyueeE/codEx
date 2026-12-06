@@ -1,4 +1,4 @@
-From 24774124de73100776e48abe9e4afee1772c8f06 Mon Sep 17 00:00:00 2001
+From d3a516e0a2dfaf9486b2d4e1553a4fb88efacf9d Mon Sep 17 00:00:00 2001
 From: ref <ref@localhost>
 Date: Sat, 3 Oct 2026 03:22:34 +0000
 Subject: branding: codEx name and version output
@@ -9,7 +9,7 @@ Subject: branding: codEx name and version output
  codex-rs/login/src/device_code_auth.rs        |  4 ++--
  codex-rs/login/src/device_code_auth_tests.rs  |  2 +-
  ..._animation_tests__fresh_thread_header.snap |  4 ++--
- ...s__status__tests__watch_only_subagent.snap |  6 ++---
+ ...s__status__tests__watch_only_subagent.snap |  4 ++--
  ...s_previous_transcript_before_replay-2.snap |  3 +--
  .../tests/background_task_defaults_tests.rs   | 13 +++++++++--
  .../app/tests/session_lifecycle_requests.rs   |  2 +-
@@ -26,7 +26,6 @@ Subject: branding: codEx name and version output
  ...__catalog_model_session_header_resume.snap |  3 +--
  ..._catalog_model_session_header_startup.snap |  3 +--
  ...og_model_session_header_unknown_model.snap |  3 +--
- ...ests__slash_copy_picker_status_fields.snap |  2 +-
  ...idget__tests__slash_copy_whole_status.snap |  2 +-
  ...story_replay__resumed_daybreak_banner.snap |  3 +--
  codex-rs/tui/src/history_cell/session.rs      |  4 ++--
@@ -47,15 +46,15 @@ Subject: branding: codEx name and version output
  codex-rs/tui/tests/suite/focus_palette.rs     |  5 ++--
  .../tests/suite/gov_cloud_guidance_tests.rs   |  2 +-
  ...us_palette__daemon_auto_start_failure.snap | 10 ++++++--
- 43 files changed, 118 insertions(+), 89 deletions(-)
+ 42 files changed, 116 insertions(+), 87 deletions(-)
 
 diff --git a/codex-rs/cli/tests/sandbox_cloud_config.rs b/codex-rs/cli/tests/sandbox_cloud_config.rs
-index dfaded50cd8714d0a3745aec866d1c271bb12df7..91c2b1aaf682d62645918d4261f240c06011f016 100644
+index cd29c0dc520fc27745a36581637ccc7cb68def2e..2d4ca9809e78c5da2d49e268daef6ab3239121cb 100644
 --- a/codex-rs/cli/tests/sandbox_cloud_config.rs
 +++ b/codex-rs/cli/tests/sandbox_cloud_config.rs
-@@ -174,7 +174,9 @@ async fn run_cloud_sandbox(args: &[&str], bundle: Value) -> Result<Option<TempDi
+@@ -176,7 +176,9 @@ async fn run_cloud_sandbox(args: &[&str], bundle: Value) -> Result<Option<TempDi
      );
-     if !nested_macos_sandbox_unavailable {
+     if !nested_sandbox_unavailable {
          assert!(
 -            String::from_utf8(output.stdout)?.starts_with("codex"),
 +            String::from_utf8(output.stdout)?
@@ -65,7 +64,7 @@ index dfaded50cd8714d0a3745aec866d1c271bb12df7..91c2b1aaf682d62645918d4261f240c0
          );
      }
 diff --git a/codex-rs/exec/src/event_processor_with_human_output.rs b/codex-rs/exec/src/event_processor_with_human_output.rs
-index 1f91b196b183adb8a80724cb238ef3caf613d540..c4f6eefefe320035a9a51715af1f3f5d3a7abdb4 100644
+index 238e8a808a484a0365921d86aab33404a9286f24..8c6f33d4b02ca7aaf97b4f8732b70194cec0ab5a 100644
 --- a/codex-rs/exec/src/event_processor_with_human_output.rs
 +++ b/codex-rs/exec/src/event_processor_with_human_output.rs
 @@ -220,7 +220,7 @@ impl EventProcessor for EventProcessorWithHumanOutput {
@@ -130,21 +129,18 @@ index 789d6e4bda5306a29a152bb46f1b450ca822fede..6e5e0148172bcc1f33d8a823473bf033
  
  
 diff --git a/codex-rs/tui/src/app/snapshots/codex_tui__app__sidebar_subagents__status__tests__watch_only_subagent.snap b/codex-rs/tui/src/app/snapshots/codex_tui__app__sidebar_subagents__status__tests__watch_only_subagent.snap
-index b6511ab2ba8ff99b99431ac90d2a81e298853df2..beb45d4873820cbff344dc9fd1fcedc54025256d 100644
+index dd175843d2ecdbd22ef35f18e7281033e0ae72b5..1c9b2db25a61f75a2862fc641f8c5d3a56410b65 100644
 --- a/codex-rs/tui/src/app/snapshots/codex_tui__app__sidebar_subagents__status__tests__watch_only_subagent.snap
 +++ b/codex-rs/tui/src/app/snapshots/codex_tui__app__sidebar_subagents__status__tests__watch_only_subagent.snap
-@@ -1,11 +1,11 @@
+@@ -3,9 +3,9 @@ source: tui/src/app/sidebar_agent_status_tests.rs
+ expression: "crate::chatwidget::tests::helpers::normalize_agent_center_snapshot(screen.replace(&child.to_string(),\n\"[agent id]\"))"
  ---
- source: tui/src/app/sidebar_agent_status_tests.rs
--expression: "screen.replace(&child.to_string(), \"[agent id]\")"
-+expression: "crate::chatwidget::tests::helpers::normalize_agent_center_snapshot(screen.replace(&child.to_string(),\n\"[agent id]\"))"
- ---
-                                                                                                                        │ reviewer     ×                                          +
+                                                                                                                        │ reviewer      ×                                      +  ›
 -  >_ OpenAI Codex (v0.0.0)                                                                                             │esc back to agents · Watch only
-+  >_ codEx (v0.172.0)                                                                                                  │esc back to agents · Watch only
++  >_ codEx (v0.0.0)                                                                                             │esc back to agents · Watch only
       /tmp/project                                                                                                      │
 -                                                                                                                       │  >_ OpenAI Codex (v0.0.0)
-+                                                                                                                       │  >_ codEx (v0.172.0)
++                                                                                                                       │  >_ codEx (v0.0.0)
    To get started, describe a task or try one of these commands:                                                        │     /
                                                                                                                         │
    /init - create an AGENTS.md file with instructions for Codex                                                         │
@@ -165,7 +161,7 @@ index 8aa1bca71b37199ea5aa9956871c68de2b0c1dc5..e46b562da882a578bc28369e37504476
  
  
 diff --git a/codex-rs/tui/src/app/tests/background_task_defaults_tests.rs b/codex-rs/tui/src/app/tests/background_task_defaults_tests.rs
-index c4d7e1721b31eca74f995e0cf1d13accf025b943..44395756c7088882408d72dbee748a3ab905b457 100644
+index 28045ca137ff871bab3425a1c6b0543f335b3c87..21eabc335be8bbe722fad81a6b176cf33183248b 100644
 --- a/codex-rs/tui/src/app/tests/background_task_defaults_tests.rs
 +++ b/codex-rs/tui/src/app/tests/background_task_defaults_tests.rs
 @@ -80,13 +80,23 @@ async fn command_center_new_keeps_startup_draft_visible_through_handoff() -> Res
@@ -202,10 +198,10 @@ index c4d7e1721b31eca74f995e0cf1d13accf025b943..44395756c7088882408d72dbee748a3a
          let final_frame = last_rendered_buffer(&tui.terminal);
          let footer = |buffer: &ratatui::buffer::Buffer| {
 diff --git a/codex-rs/tui/src/app/tests/session_lifecycle_requests.rs b/codex-rs/tui/src/app/tests/session_lifecycle_requests.rs
-index 1621cdaa47f1bf7458b047bdb4f8b716891ba628..7a028564ef1219704a0d9161d11d818e136cb604 100644
+index 8e4d14aa396b13f352f09202b35344bc0b05f9ae..5bf8cd35544dac7739d70a88d06712573adb0bfe 100644
 --- a/codex-rs/tui/src/app/tests/session_lifecycle_requests.rs
 +++ b/codex-rs/tui/src/app/tests/session_lifecycle_requests.rs
-@@ -4770,7 +4770,7 @@ async fn underfilled_scrollback_fetches_older_pages_without_opening_the_transcri
+@@ -6019,7 +6019,7 @@ async fn underfilled_scrollback_fetches_older_pages_without_opening_the_transcri
          )?;
          let loading = render_overlay(overlay);
          assert!(loading.contains("Loading earlier messages…"));
@@ -246,7 +242,7 @@ index 127b8d8002fcd46be47f4a96ed4c70bca741cd95..e5886fbd0f5c8954c839ecccc4d8a6af
  
  › draft during startup
 diff --git a/codex-rs/tui/src/app/tests/snapshots/codex_tui__app__tests__navigation_reconnect__daemon_command_center_vanished_rename.snap b/codex-rs/tui/src/app/tests/snapshots/codex_tui__app__tests__navigation_reconnect__daemon_command_center_vanished_rename.snap
-index a8997b370eeb543ee849f29f437c6144a1439f82..af12ff75ee934fe2ae3066475875192eb7793aac 100644
+index 3920475b4060c76d4e17c1c72a7cfdec4c32239b..32f238c2ec50ee0d078dd581a34579b2f64647fc 100644
 --- a/codex-rs/tui/src/app/tests/snapshots/codex_tui__app__tests__navigation_reconnect__daemon_command_center_vanished_rename.snap
 +++ b/codex-rs/tui/src/app/tests/snapshots/codex_tui__app__tests__navigation_reconnect__daemon_command_center_vanished_rename.snap
 @@ -25,4 +25,4 @@ expression: "render_bottom_popup(&app.chat_widget, 100)"
@@ -352,7 +348,7 @@ index d39259c65be3070205536c1f6403d9778501c83e..d2845030b1b9bc07cac8b255b4f8e95c
  
  • Conversation continues here.
 diff --git a/codex-rs/tui/src/app/tests/startup_frame_tests.rs b/codex-rs/tui/src/app/tests/startup_frame_tests.rs
-index 9e484afda9f20fcde68fc787da18641e7b945016..acad5eff5ea6b533b03ff717dee14878413e5d76 100644
+index d0ddbd5a47ac6ec7eb9448dd026e8cbe1b33fe67..5a550faf10af56ce1c02784f961dff873d50aa05 100644
 --- a/codex-rs/tui/src/app/tests/startup_frame_tests.rs
 +++ b/codex-rs/tui/src/app/tests/startup_frame_tests.rs
 @@ -76,6 +76,10 @@ async fn owned_startup_hides_tip_in_transcript() -> Result<()> {
@@ -366,7 +362,7 @@ index 9e484afda9f20fcde68fc787da18641e7b945016..acad5eff5ea6b533b03ff717dee14878
          assert_eq!(text.contains("model:"), mode == HistoryRenderMode::Raw);
          assert!(!text.contains('╭'));
      }
-@@ -162,7 +166,7 @@ async fn owned_startup_preserves_loading_until_resume_replay_is_applied() -> Res
+@@ -159,7 +163,7 @@ async fn owned_startup_preserves_loading_until_resume_replay_is_applied() -> Res
          if has_answer {
              assert!(rendered.contains("Retained answer after resume."));
          } else {
@@ -376,10 +372,10 @@ index 9e484afda9f20fcde68fc787da18641e7b945016..acad5eff5ea6b533b03ff717dee14878
          tui.set_owned_screen(/*owned*/ false)?;
          app_server.shutdown().await?;
 diff --git a/codex-rs/tui/src/chatwidget/rendering_tests.rs b/codex-rs/tui/src/chatwidget/rendering_tests.rs
-index e29f9c2d481dabf6d61cfd0fbc96f14271e109e3..c0f4f84cb7395cdbf02774c465a2d70f74be0e11 100644
+index 3231d92da8b7bdae3fe52e9c581c85cd4a9b8fba..c0a8e15e2baefd9b0eb9739c8f298d5eab37fda1 100644
 --- a/codex-rs/tui/src/chatwidget/rendering_tests.rs
 +++ b/codex-rs/tui/src/chatwidget/rendering_tests.rs
-@@ -386,7 +386,7 @@ async fn initial_session_header_starts_at_the_top_of_the_viewport() {
+@@ -387,7 +387,7 @@ async fn initial_session_header_starts_at_the_top_of_the_viewport() {
      let header = frame
          .content
          .chunks(usize::from(frame.area.width))
@@ -388,7 +384,7 @@ index e29f9c2d481dabf6d61cfd0fbc96f14271e109e3..c0f4f84cb7395cdbf02774c465a2d70f
          .map(|row| {
              row.iter()
                  .map(ratatui::buffer::Cell::symbol)
-@@ -399,10 +399,15 @@ async fn initial_session_header_starts_at_the_top_of_the_viewport() {
+@@ -400,10 +400,15 @@ async fn initial_session_header_starts_at_the_top_of_the_viewport() {
          .replace(crate::version::CODEX_CLI_VERSION, "<VERSION>");
  
      let cwd = widget.config.cwd.as_path().display().to_string();
@@ -448,21 +444,8 @@ index 147a544c9485f429f0e9ac058ee0ebd0389b265c..05ddff5f9eb166950f9ba11307932a57
 +codEx (v<VERSION>)
  model: us.openai.gpt-5.6-luna high
  directory: /tmp/thread-settings
-diff --git a/codex-rs/tui/src/chatwidget/snapshots/codex_tui__chatwidget__tests__slash_copy_picker_status_fields.snap b/codex-rs/tui/src/chatwidget/snapshots/codex_tui__chatwidget__tests__slash_copy_picker_status_fields.snap
-index b28012136e1fb5e155386c4fca77ae7283b282c6..4caac7533f9e8489dd9dfb1d01b5f70e6e579390 100644
---- a/codex-rs/tui/src/chatwidget/snapshots/codex_tui__chatwidget__tests__slash_copy_picker_status_fields.snap
-+++ b/codex-rs/tui/src/chatwidget/snapshots/codex_tui__chatwidget__tests__slash_copy_picker_status_fields.snap
-@@ -5,7 +5,7 @@ expression: "render_bottom_popup(&chat,\n100).replace(&directory,\n\"[[workspace
-   Copy to clipboard
- 
- 
--› 1. Whole status  >_ OpenAI Codex (vVERSION)
-+› 1. Whole status  >_ codEx (vVERSION)
-   2. Model         gpt-5.5
-   3. Directory     [[workspace]]
-   4. Thread name   Clipboard example
 diff --git a/codex-rs/tui/src/chatwidget/snapshots/codex_tui__chatwidget__tests__slash_copy_whole_status.snap b/codex-rs/tui/src/chatwidget/snapshots/codex_tui__chatwidget__tests__slash_copy_whole_status.snap
-index a8631ab1a581454c29ba87a9c4c8980f42a3c3f4..b87ed2a494c968f2f413494aecfcb767c0fff3ef 100644
+index 12836ce188430dd0d7b189a4fa5ab1abd65a5806..258aa79cb228d1e17b44ea24dcd4d671287e404e 100644
 --- a/codex-rs/tui/src/chatwidget/snapshots/codex_tui__chatwidget__tests__slash_copy_whole_status.snap
 +++ b/codex-rs/tui/src/chatwidget/snapshots/codex_tui__chatwidget__tests__slash_copy_whole_status.snap
 @@ -2,7 +2,7 @@
@@ -590,10 +573,10 @@ index b4f744e2d013e52a1e126790073ee0fb4ebd4477..2af14a3d52a249ba3ee6ae83c8ca32e4
 -  Welcome to Codex, OpenAI's command-line coding agent
 +  Welcome to codEx, a community fork of OpenAI's command-line coding agent
 diff --git a/codex-rs/tui/src/onboarding/welcome.rs b/codex-rs/tui/src/onboarding/welcome.rs
-index 9c9e7b8f1df80f81bc5c3cf7b43e4d926b721ada..fe2f532953821afd6a0ca38bc1b814a41cf47f36 100644
+index 127cdfb8b18d6d564ea62ca26502400b8b3ca8ff..e848e69ea4c0a2ffb52839f59b753172fcf56124 100644
 --- a/codex-rs/tui/src/onboarding/welcome.rs
 +++ b/codex-rs/tui/src/onboarding/welcome.rs
-@@ -126,8 +126,8 @@ impl WidgetRef for &WelcomeWidget {
+@@ -133,8 +133,8 @@ impl WidgetRef for &WelcomeWidget {
          lines.push(Line::from(vec![
              "  ".into(),
              "Welcome to ".into(),
@@ -803,7 +786,7 @@ index fa8a2e1295c5bb3cc86b7dfceb1c58e3b4c88dd1..2e2359ff3ce0a1eae6e3c0b45caa1390
      let mut blossom_visible = Vec::new();
      for (draft, action, pending) in [
 diff --git a/codex-rs/tui/src/startup_draft_tests.rs b/codex-rs/tui/src/startup_draft_tests.rs
-index 64d2928b17e406f94dfae3a543cc75b5fa87e508..90198e0f36f7650bcf1f2fc22eb2f94f48f3ae3d 100644
+index 11a36f705f43b1762c3b5bcd8f30d4af26f582de..063781096bd391f3eb8d0f2491fd131b83f668de 100644
 --- a/codex-rs/tui/src/startup_draft_tests.rs
 +++ b/codex-rs/tui/src/startup_draft_tests.rs
 @@ -421,7 +421,23 @@ async fn startup_draft_hydrates_its_header_without_moving_the_composer() {
@@ -829,7 +812,7 @@ index 64d2928b17e406f94dfae3a543cc75b5fa87e508..90198e0f36f7650bcf1f2fc22eb2f94f
 +    };
 +    assert_eq!(header_directory(&pump), "loading");
      pump.apply_settings(
-         &crate::local_settings::LocalSettings::from(&config),
+         &crate::test_support::client_settings(&config),
          config.cwd.as_path(),
 @@ -430,10 +446,7 @@ async fn startup_draft_hydrates_its_header_without_moving_the_composer() {
          config.cwd.as_path(),
@@ -844,7 +827,7 @@ index 64d2928b17e406f94dfae3a543cc75b5fa87e508..90198e0f36f7650bcf1f2fc22eb2f94f
          startup_draft_renderable(&pump.header, &pump.bottom_pane, pump.session_action)
              .desired_height(width),
 diff --git a/codex-rs/tui/tests/suite/external_editor_tests.rs b/codex-rs/tui/tests/suite/external_editor_tests.rs
-index c4ac0b6ea0ec877ca285141f1fd913819c1518f5..6cdab1cc970c4921cbb2266cdc890ab71e1ff3c5 100644
+index 2279f6b56d55cb315abd8294a0fd01f48bb45de7..2af5eec9423cdd0a29a686ff070454cf7ccd9fb6 100644
 --- a/codex-rs/tui/tests/suite/external_editor_tests.rs
 +++ b/codex-rs/tui/tests/suite/external_editor_tests.rs
 @@ -76,7 +76,7 @@ fn external_editors_keep_the_screen_and_return_the_draft() -> Result<()> {
@@ -857,10 +840,10 @@ index c4ac0b6ea0ec877ca285141f1fd913819c1518f5..6cdab1cc970c4921cbb2266cdc890ab7
              }
              ensure!(
 diff --git a/codex-rs/tui/tests/suite/focus_palette.rs b/codex-rs/tui/tests/suite/focus_palette.rs
-index 3d3bd15fe5f3737de4cbd5f040c44bfe8b76e378..e699d1f722d101f43ede291b2eaf25a3e603078d 100644
+index d20a479eb3f9e46a1abbbc3fd74dc3f58d197776..250d1c09fb37f289ceb4a9dd90bc5c78db913a6e 100644
 --- a/codex-rs/tui/tests/suite/focus_palette.rs
 +++ b/codex-rs/tui/tests/suite/focus_palette.rs
-@@ -210,8 +210,7 @@ fn default_owned_screen_entry_paints_before_sync_ends_and_exit_clears_inline_dra
+@@ -296,8 +296,7 @@ fn default_owned_screen_entry_paints_before_sync_ends_and_exit_clears_inline_dra
      first_frame.process(&terminal.output[..end]);
      let first_contents = first_frame.screen().contents();
      ensure!(
@@ -870,7 +853,7 @@ index 3d3bd15fe5f3737de4cbd5f040c44bfe8b76e378..e699d1f722d101f43ede291b2eaf25a3
          "owned-screen synchronization ended before its first complete loading frame:\n{first_contents}"
      );
      let composer_row = first_contents
-@@ -417,7 +416,7 @@ impl PtyCodex {
+@@ -513,7 +512,7 @@ impl PtyCodex {
              self.read_output(Duration::from_millis(/*millis*/ 50))?;
              self.answer_startup_queries()?;
  
@@ -893,7 +876,7 @@ index ee79c7ca58f065ccb509cd1d0209e1080d155361..d0a7d35bfa0852510e7af98189bbcb33
              }
              ensure!(Instant::now() < deadline, "{action} did not complete");
 diff --git a/codex-rs/tui/tests/suite/snapshots/all__suite__focus_palette__daemon_auto_start_failure.snap b/codex-rs/tui/tests/suite/snapshots/all__suite__focus_palette__daemon_auto_start_failure.snap
-index 0d40a8478292495aaae3d410ae4523a5a5121288..f3566b4c874458eeb6ad76eb439821c02c409614 100644
+index bcc1ddc376368cd9432f9873c818d17862d054d5..f3566b4c874458eeb6ad76eb439821c02c409614 100644
 --- a/codex-rs/tui/tests/suite/snapshots/all__suite__focus_palette__daemon_auto_start_failure.snap
 +++ b/codex-rs/tui/tests/suite/snapshots/all__suite__focus_palette__daemon_auto_start_failure.snap
 @@ -1,7 +1,13 @@
@@ -902,7 +885,7 @@ index 0d40a8478292495aaae3d410ae4523a5a5121288..f3566b4c874458eeb6ad76eb439821c0
 -assertion_line: 484
  expression: failure.trim()
  ---
--Error: daemon executable not found at [CODEX_HOME]/packages/app-server-daemon/current/bin/codex; repair the existing installation, or run `codex app-server daemon start` to install a missing daemon
+-Error: daemon executable not found at [CODEX_HOME]/packages/app-server-daemon/current/bin/codex; run `codex app-server daemon update --from-cli` from a complete CLI package to repair and pin the daemon
 +Error: managed standalone Codex install not found at [CODEX_HOME]/packages/app-server-daemon/current/bin/codex
 +
 +This command requires the standalone install managed by the Codex installer, because the daemon starts and updates app-server from that fixed path.

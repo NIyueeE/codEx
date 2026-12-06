@@ -1,4 +1,4 @@
-From 9d4dd44b3443aed615adde1b3140f279477e1cfd Mon Sep 17 00:00:00 2001
+From 8c904518677a4bbb3d6630908bbf4cba5faf8489 Mon Sep 17 00:00:00 2001
 From: ref <ref@localhost>
 Date: Sat, 3 Oct 2026 03:22:30 +0000
 Subject: config: disable update checks and announcement fetches by default
@@ -20,7 +20,7 @@ Subject: config: disable update checks and announcement fetches by default
  delete mode 100644 codex-rs/tui/src/snapshots/codex_tui__tooltips__tests__desktop_app_tip_windows.snap
 
 diff --git a/codex-rs/app-server/src/request_processors/plugins.rs b/codex-rs/app-server/src/request_processors/plugins.rs
-index 7a6b99f80aec90ec29ed7def137ccf5f5d64bb3c..6389c170313b3f007fc929a6a1cf4d0e4ef5fb22 100644
+index 4d43b2ccc235c9ee1a18d8b8859c73d433928535..6fb0a37dd62c694b492a7b36d38fe802c27b0dab 100644
 --- a/codex-rs/app-server/src/request_processors/plugins.rs
 +++ b/codex-rs/app-server/src/request_processors/plugins.rs
 @@ -50,6 +50,15 @@ mod local;
@@ -112,7 +112,7 @@ index 107da6a477740e50bd87ef8a878be9b0ce022e76..4383f45a9e2422d9eb932865d300230c
  
      pub(super) fn list_marketplaces(
 diff --git a/codex-rs/tui/src/app/background_requests.rs b/codex-rs/tui/src/app/background_requests.rs
-index bfc796b1f3a0a48d424fb86f7c0a5cc8fad9c7d2..c2fbc1de6b98a8be2ec35865dcf70c13c4f8eb6d 100644
+index bdbfac335d9a6a0022121769174b54df48557079..eaac8adfd702a3c4c1844fc97a3cff0b0bd3315b 100644
 --- a/codex-rs/tui/src/app/background_requests.rs
 +++ b/codex-rs/tui/src/app/background_requests.rs
 @@ -13,6 +13,13 @@ use crate::app_event::FeedbackReceipt;
@@ -317,7 +317,7 @@ index 5bd73ec2a7ce2808062aa349a5cade9a0861fd89..00000000000000000000000000000000
 -Line::from(Span::from("https://chatgpt.com/codex?app-landing-page=true").fg(Color::Reset).underlined()) [TerminalHyperlink { columns: 0..47, destination: "https://chatgpt.com/codex?app-landing-page=true", destination_kind: Web }]
 -Line::from_iter([Span::from("and run "), Span::from("codex app").fg(Color::Rgb(166, 227, 161)), Span::from(".")]) []
 diff --git a/codex-rs/tui/src/tooltips.rs b/codex-rs/tui/src/tooltips.rs
-index 4319a0988c2a1c5db5abb2ec54218b96d3193b80..19d78e489226ca92b0962a9182c7a7e66be8ba55 100644
+index 83491b27d75d850a4a346e915e1b0891a5634ed4..9ae0d5db0329a236b9cd5a79e31821dc9bfd5f64 100644
 --- a/codex-rs/tui/src/tooltips.rs
 +++ b/codex-rs/tui/src/tooltips.rs
 @@ -13,17 +13,6 @@ use std::path::Path;
@@ -416,7 +416,7 @@ index 4319a0988c2a1c5db5abb2ec54218b96d3193b80..19d78e489226ca92b0962a9182c7a7e6
  }
  
  fn pick_tooltip<R: Rng + ?Sized>(rng: &mut R, keymap: &TuiKeymap) -> Option<String> {
-@@ -159,217 +89,9 @@ pub(crate) fn render_tooltip(mut template: &str, keymap: Option<&RuntimeKeymap>)
+@@ -166,217 +96,9 @@ pub(crate) fn render_tooltip(mut template: &str, keymap: Option<&RuntimeKeymap>)
      rendered.push_str(template);
      Some(rendered)
  }
@@ -634,7 +634,7 @@ index 4319a0988c2a1c5db5abb2ec54218b96d3193b80..19d78e489226ca92b0962a9182c7a7e6
      use pretty_assertions::assert_eq;
      use rand::SeedableRng;
      use rand::rngs::StdRng;
-@@ -392,290 +114,13 @@ mod tests {
+@@ -399,290 +121,13 @@ mod tests {
      }
  
      #[test]

@@ -1,14 +1,14 @@
-From f89be877f6ef1230f45ef470e11eeb2f31ac41b3 Mon Sep 17 00:00:00 2001
+From f91dfbd3928aa5e4712d20adee0006c4a822c924 Mon Sep 17 00:00:00 2001
 From: ref <ref@localhost>
 Date: Sat, 3 Oct 2026 03:22:24 +0000
 Subject: update: pure-Rust self-update against fork releases
 
 ---
- codex-rs/app-server-daemon/src/lib.rs         |   72 +-
+ codex-rs/app-server-daemon/src/lib.rs         |   74 +-
  .../app-server-daemon/src/manual_update.rs    |  284 ----
- codex-rs/app-server-daemon/src/migration.rs   |  193 ---
+ codex-rs/app-server-daemon/src/migration.rs   |  195 ---
  .../app-server-daemon/src/prepare_install.rs  |    4 +-
- codex-rs/app-server-daemon/src/update_loop.rs |  770 +--------
+ codex-rs/app-server-daemon/src/update_loop.rs |  781 +--------
  .../src/update_loop_tests.rs                  | 1391 +----------------
  codex-rs/cli/Cargo.toml                       |    4 +
  codex-rs/cli/src/app_cmd.rs                   |   25 -
@@ -37,10 +37,10 @@ Subject: update: pure-Rust self-update against fork releases
  codex-rs/cli/tests/app_server_daemon.rs       |   23 +-
  codex-rs/cli/tests/worktree.rs                |    2 +-
  codex-rs/tui/src/app.rs                       |    3 -
- codex-rs/tui/src/app/daemon_menu.rs           |   50 +-
+ codex-rs/tui/src/app/daemon_menu.rs           |   52 +-
  codex-rs/tui/src/app/daemon_menu_tests.rs     |  104 +-
- codex-rs/tui/src/app/remote_control.rs        |  375 -----
- codex-rs/tui/src/app/remote_control_tests.rs  |  124 --
+ codex-rs/tui/src/app/remote_control.rs        |  383 -----
+ codex-rs/tui/src/app/remote_control_tests.rs  |  126 --
  ..._menu__tests__daemon_cli_confirmation.snap |    9 +-
  ...emon_menu__tests__daemon_disconnected.snap |    3 +-
  ..._app__daemon_menu__tests__daemon_menu.snap |    5 +-
@@ -49,7 +49,7 @@ Subject: update: pure-Rust self-update against fork releases
  ...nu__tests__daemon_stable_confirmation.snap |   28 -
  ..._daemon_menu__tests__daemon_unmanaged.snap |    4 +-
  ...on_menu__tests__daemon_unpackaged_cli.snap |    4 +-
- ...__app__remote_control__tests__rc_menu.snap |   48 -
+ ...__app__remote_control__tests__rc_menu.snap |   57 -
  ...urn_tips__tests__working_tip_selected.snap |    3 +-
  codex-rs/tui/src/app/startup.rs               |   10 -
  codex-rs/tui/src/app/test_support.rs          |    1 -
@@ -71,7 +71,7 @@ Subject: update: pure-Rust self-update against fork releases
  codex-rs/utils/cli/src/fork.rs                |   59 +
  codex-rs/utils/cli/src/fork_tests.rs          |   32 +
  codex-rs/utils/cli/src/lib.rs                 |    6 +
- 67 files changed, 1957 insertions(+), 7335 deletions(-)
+ 67 files changed, 1958 insertions(+), 7370 deletions(-)
  delete mode 100644 codex-rs/app-server-daemon/src/manual_update.rs
  delete mode 100644 codex-rs/app-server-daemon/src/migration.rs
  delete mode 100644 codex-rs/cli/src/app_cmd.rs
@@ -99,11 +99,11 @@ Subject: update: pure-Rust self-update against fork releases
  create mode 100644 codex-rs/utils/cli/src/fork_tests.rs
 
 diff --git a/codex-rs/app-server-daemon/src/lib.rs b/codex-rs/app-server-daemon/src/lib.rs
-index ce7d58e04de01a320d60a72c2dc2bebad1f596cd..7dc1da7cae9dc61adee77c9288ee00ed9d27e959 100644
+index fecc94a8dfef8f24c137836e2ce67077c783e788..465c61753def5852d86f85cef1ab309dc706581a 100644
 --- a/codex-rs/app-server-daemon/src/lib.rs
 +++ b/codex-rs/app-server-daemon/src/lib.rs
-@@ -319,15 +319,6 @@ pub fn maintain_stderr_log() -> Result<()> {
-     Ok(())
+@@ -325,17 +325,6 @@ pub async fn ensure_updates_allowed() -> Result<()> {
+     update_policy::ensure_allowed(&Daemon::from_environment()?).await
  }
  
 -pub async fn update(
@@ -112,13 +112,15 @@ index ce7d58e04de01a320d60a72c2dc2bebad1f596cd..7dc1da7cae9dc61adee77c9288ee00ed
 -    ensure_supported_platform()?;
 -    #[cfg(windows)]
 -    backend::windows::ensure_not_elevated()?;
--    update_loop::request_manual_update(&Daemon::from_environment()?, http_client_factory).await
+-    let daemon = Daemon::from_environment()?;
+-    crate::update_policy::ensure_allowed(&daemon).await?;
+-    update_loop::request_manual_update(&daemon, http_client_factory).await
 -}
 -
  #[cfg(any(unix, windows))]
  fn ensure_supported_platform() -> Result<()> {
      Ok(())
-@@ -901,19 +892,6 @@ impl Daemon {
+@@ -925,19 +914,6 @@ impl Daemon {
          backend::pid_update_loop_backend(self.backend_paths(&settings))
              .stop()
              .await?;
@@ -138,7 +140,7 @@ index ce7d58e04de01a320d60a72c2dc2bebad1f596cd..7dc1da7cae9dc61adee77c9288ee00ed
          if let Some(backend) = self.running_backend_instance(&settings).await? {
              if let Err(err) = thread_recovery::discard_pending(self) {
                  eprintln!("warning: failed to clear stale daemon recovery before bootstrap: {err}");
-@@ -927,46 +905,6 @@ impl Daemon {
+@@ -951,46 +927,6 @@ impl Daemon {
          backend.start().await?;
          let info = self.wait_until_ready().await?;
          let auto_update_enabled = managed.ensure_managed_updater(&settings).await?;
@@ -185,20 +187,20 @@ index ce7d58e04de01a320d60a72c2dc2bebad1f596cd..7dc1da7cae9dc61adee77c9288ee00ed
          let managed_codex_version = managed.managed_codex_version_best_effort().await;
          Ok(BootstrapOutput {
              status: BootstrapStatus::Bootstrapped,
-@@ -1106,7 +1044,11 @@ impl Daemon {
+@@ -1136,7 +1072,11 @@ impl Daemon {
  
          let managed_codex_path = self.managed_codex_bin.display();
          Err(anyhow!(
--            "daemon executable not found at {managed_codex_path}; repair the existing installation, or run `codex app-server daemon start` to install a missing daemon"
+-            "daemon executable not found at {managed_codex_path}; run `codex app-server daemon update --from-cli` from a complete CLI package to repair and pin the daemon"
 +            "managed standalone Codex install not found at {managed_codex_path}\n\n\
 +             This command requires the standalone install managed by the Codex installer, because \
 +             the daemon starts and updates app-server from that fixed path.\n\n\
 +             Install it from the codEx fork releases:\n  https://github.com/NIyueeE/codEx/releases\n\n\
-+             Then rerun the command you just tried."
++              Then rerun the command you just tried."
          ))
      }
  
-@@ -1138,10 +1080,6 @@ impl Daemon {
+@@ -1168,10 +1108,6 @@ impl Daemon {
          }
      }
  
@@ -501,10 +503,10 @@ index c0d8269bad6e955c2e3b5ea598279bbd99ed7ade..00000000000000000000000000000000
 -}
 diff --git a/codex-rs/app-server-daemon/src/migration.rs b/codex-rs/app-server-daemon/src/migration.rs
 deleted file mode 100644
-index b73dff0d6ac8e54fd9ceae429ddc7039df6d1c0a..0000000000000000000000000000000000000000
+index 8efbd56c2b8f56322123246bb0a1a4b70512336a..0000000000000000000000000000000000000000
 --- a/codex-rs/app-server-daemon/src/migration.rs
 +++ /dev/null
-@@ -1,193 +0,0 @@
+@@ -1,195 +0,0 @@
 -//! Moves a legacy daemon to its dedicated package only during an explicit update.
 -//! Preparation leaves the legacy selection intact; publishing current is the cutover.
 -
@@ -566,6 +568,7 @@ index b73dff0d6ac8e54fd9ceae429ddc7039df6d1c0a..00000000000000000000000000000000
 -            .any(|window| window == b"CODEX_INSTALL_DEFER_SELECTION"),
 -        "the published installer does not support daemon migration yet; the legacy installation was left unchanged"
 -    );
+-    crate::update_policy::ensure_allowed(legacy).await?;
 -    eprintln!("Preparing the daemon update in {}...", root.display());
 -    #[cfg(unix)]
 -    {
@@ -630,6 +633,7 @@ index b73dff0d6ac8e54fd9ceae429ddc7039df6d1c0a..00000000000000000000000000000000
 -    if cancellation.as_mut().now_or_never().is_some() {
 -        return Err(std::io::Error::from(std::io::ErrorKind::Interrupted).into());
 -    }
+-    crate::update_policy::ensure_allowed(legacy).await?;
 -    let cutover = async {
 -        backend::pid_update_loop_backend(legacy.backend_paths(&settings))
 -            .stop()
@@ -699,10 +703,10 @@ index b73dff0d6ac8e54fd9ceae429ddc7039df6d1c0a..00000000000000000000000000000000
 -    })
 -}
 diff --git a/codex-rs/app-server-daemon/src/prepare_install.rs b/codex-rs/app-server-daemon/src/prepare_install.rs
-index ef09b6dab12e4edeefdf0b3ac90dced9d63e8405..0c7e3f28e1aa3e7c2c355983e8f4dc2294cc124f 100644
+index 31670c3140f451b6ede4ccd3d1cb1ee82cb78c07..7f38cb085b5173a7e5c690f3ccba7acfd7891efd 100644
 --- a/codex-rs/app-server-daemon/src/prepare_install.rs
 +++ b/codex-rs/app-server-daemon/src/prepare_install.rs
-@@ -74,7 +74,7 @@ pub async fn update_from_cli(
+@@ -75,7 +75,7 @@ pub async fn update_from_cli(
              .ok()
              .map(|info| info.app_server_version),
          managed_codex_path,
@@ -711,20 +715,20 @@ index ef09b6dab12e4edeefdf0b3ac90dced9d63e8405..0c7e3f28e1aa3e7c2c355983e8f4dc22
      }))
  }
  
-@@ -294,7 +294,7 @@ async fn prepare_from_package(
+@@ -305,7 +305,7 @@ async fn prepare_from_package(
          managed_install::managed_codex_version(&stage.path().join(entrypoint)).await?;
      anyhow::ensure!(
          !stable || version == binary_version,
 -        "the CLI package version does not match its executable"
 +        "the CLI package version does not match its executable; reinstall from https://github.com/NIyueeE/codEx/releases"
      );
-     let name = if stable && mode == InstallMode::Missing {
+     let mut name = if stable && mode == InstallMode::Missing {
          format!("{version}-{target}")
 diff --git a/codex-rs/app-server-daemon/src/update_loop.rs b/codex-rs/app-server-daemon/src/update_loop.rs
-index 344aba56e502dc80abe0dc3bac679f667dc526a1..7bd2c1e833f062644f18b102474ad8f71cd90ce0 100644
+index 7034cae804159e3a2d6d2c84c0df074920ec2e37..7bd2c1e833f062644f18b102474ad8f71cd90ce0 100644
 --- a/codex-rs/app-server-daemon/src/update_loop.rs
 +++ b/codex-rs/app-server-daemon/src/update_loop.rs
-@@ -1,314 +1,100 @@
+@@ -1,323 +1,100 @@
 -//! Owns scheduled and manual installs, daemon restarts, and updater replacement.
 +//! Owns scheduled update checks, daemon restarts, and updater replacement.
 +//!
@@ -955,6 +959,15 @@ index 344aba56e502dc80abe0dc3bac679f667dc526a1..7bd2c1e833f062644f18b102474ad8f7
 -                if restore_release.is_some() {
 -                    return Ok(());
 -                }
+-                match crate::update_policy::allowed(daemon).await {
+-                    Ok(false) => return Ok(()),
+-                    Err(_) => {
+-                        daemon.diagnostic(format_args!("warning: daemon update policy is unavailable; retrying"));
+-                        next_check = Instant::now() + Duration::from_secs(60);
+-                        continue;
+-                    }
+-                    Ok(true) => {}
+-                }
 -                match UpdaterSettings::load(&daemon.settings_file).await {
 -                    Ok(settings) if !settings.auto_update_enabled => return Ok(()),
 -                    Err(_) => {
@@ -1082,7 +1095,7 @@ index 344aba56e502dc80abe0dc3bac679f667dc526a1..7bd2c1e833f062644f18b102474ad8f7
      }
  }
  
-@@ -324,136 +110,19 @@ enum UpdateLoopControl {
+@@ -333,138 +110,19 @@ enum UpdateLoopControl {
      Stop,
  }
  
@@ -1100,6 +1113,7 @@ index 344aba56e502dc80abe0dc3bac679f667dc526a1..7bd2c1e833f062644f18b102474ad8f7
      terminate: &mut Signal,
 -    trigger: UpdateTrigger<'_>,
 -) -> Result<(UpdateLoopControl, Option<RestartIfRunningOutcome>)> {
+-    crate::update_policy::ensure_allowed(daemon).await?;
 -    if trigger == UpdateTrigger::Scheduled
 -        && !UpdaterSettings::load(&daemon.settings_file)
 -            .await?
@@ -1166,6 +1180,7 @@ index 344aba56e502dc80abe0dc3bac679f667dc526a1..7bd2c1e833f062644f18b102474ad8f7
 -        crate::managed_install::package_root(codex_home) == package_root,
 -        "daemon package root changed during the update; retry the command"
 -    );
+-    crate::update_policy::ensure_allowed(daemon).await?;
 -    let started = std::time::Instant::now();
 -    #[cfg(unix)]
 -    if matches!(
@@ -1226,7 +1241,7 @@ index 344aba56e502dc80abe0dc3bac679f667dc526a1..7bd2c1e833f062644f18b102474ad8f7
          }
          match daemon
              .try_restart_if_running(restart_mode, &managed_codex_bin, &package_root)
-@@ -461,90 +130,39 @@ async fn update_once(
+@@ -472,90 +130,39 @@ async fn update_once(
          {
              RestartIfRunningOutcome::Busy => {
                  if sleep_or_terminate(RESTART_RETRY_INTERVAL, terminate).await {
@@ -1337,7 +1352,7 @@ index 344aba56e502dc80abe0dc3bac679f667dc526a1..7bd2c1e833f062644f18b102474ad8f7
  }
  
  async fn current_updater_identity() -> Result<ExecutableIdentity> {
-@@ -553,246 +171,22 @@ async fn current_updater_identity() -> Result<ExecutableIdentity> {
+@@ -564,246 +171,22 @@ async fn current_updater_identity() -> Result<ExecutableIdentity> {
      executable_identity(&current_exe).await
  }
  
@@ -3863,7 +3878,7 @@ index ab0f757321c806cf8e93e74fff6961c7d442cbd9..00000000000000000000000000000000
 -    }
 -}
 diff --git a/codex-rs/cli/src/doctor.rs b/codex-rs/cli/src/doctor.rs
-index dffd3215de1e38bfb64b75d30f74c570e7d4c5d2..4899c366c6542d8945372478fe97703007c2a038 100644
+index 16b1e1fa9fde2f9c61be5bcad2015142fc354bc8..dffe74d260755cc3bd063cd4dd7aaca4d01a38ef 100644
 --- a/codex-rs/cli/src/doctor.rs
 +++ b/codex-rs/cli/src/doctor.rs
 @@ -75,7 +75,6 @@ use serde::Serialize;
@@ -5918,7 +5933,7 @@ index fbad7d91ce5a95769a8b45412d6178cff08e9577..1e1fd1de3377e617dd8ac59d4cd666ff
          assert_eq!(
              update_action_label(&InstallContext {
 diff --git a/codex-rs/cli/src/main.rs b/codex-rs/cli/src/main.rs
-index 0e01eab976c245d00608e2dbd71eb239e28dfe4a..2a4171ba89d9760620f6be9b29c554dff066aaae 100644
+index 4a75c36ccfdca0e68c86b5c2e847a7f3dba78095..a5b561a4f4327defc419e040bfaa20f288750ba0 100644
 --- a/codex-rs/cli/src/main.rs
 +++ b/codex-rs/cli/src/main.rs
 @@ -5,7 +5,6 @@ use clap_complete::Shell;
@@ -5937,7 +5952,7 @@ index 0e01eab976c245d00608e2dbd71eb239e28dfe4a..2a4171ba89d9760620f6be9b29c554df
  use codex_exec::Cli as ExecCli;
  use codex_exec::Command as ExecCommand;
  use codex_exec::ReviewArgs;
-@@ -52,14 +50,10 @@ use supports_color::Stream;
+@@ -51,14 +49,10 @@ use std::sync::Arc;
  #[global_allocator]
  static ALLOCATOR: tikv_jemallocator::Jemalloc = tikv_jemallocator::Jemalloc;
  
@@ -5952,7 +5967,7 @@ index 0e01eab976c245d00608e2dbd71eb239e28dfe4a..2a4171ba89d9760620f6be9b29c554df
  mod doctor;
  #[cfg(test)]
  #[path = "exec_args_tests.rs"]
-@@ -74,19 +68,17 @@ mod migrate_nfs_db;
+@@ -73,19 +67,17 @@ mod migrate_nfs_db;
  mod migrate_rollouts;
  mod plugin_cmd;
  mod queue_cmd;
@@ -5974,9 +5989,9 @@ index 0e01eab976c245d00608e2dbd71eb239e28dfe4a..2a4171ba89d9760620f6be9b29c554df
  use codex_exec_server_cli::ExecServerCommand;
  use doctor::DoctorCommand;
  use state_db_recovery as local_state_db;
-@@ -112,13 +104,17 @@ use codex_protocol::protocol::AskForApproval;
+@@ -110,13 +102,17 @@ use codex_protocol::auth::AuthMode;
+ use codex_protocol::protocol::AskForApproval;
  use codex_protocol::user_input::UserInput;
- use codex_terminal_detection::TerminalName;
  
 -/// Codex CLI
 +/// codEx CLI
@@ -5994,7 +6009,7 @@ index 0e01eab976c245d00608e2dbd71eb239e28dfe4a..2a4171ba89d9760620f6be9b29c554df
      // If a sub‑command is given, ignore requirements of the default args.
      subcommand_negates_reqs = true,
      // The executable is sometimes invoked via a platform‑specific name like
-@@ -144,6 +140,14 @@ struct MultitoolCli {
+@@ -142,6 +138,14 @@ struct MultitoolCli {
      subcommand: Option<Subcommand>,
  }
  
@@ -6009,7 +6024,7 @@ index 0e01eab976c245d00608e2dbd71eb239e28dfe4a..2a4171ba89d9760620f6be9b29c554df
  #[derive(Debug, clap::Subcommand)]
  enum Subcommand {
      /// Open the agent command center to browse and switch sessions.
-@@ -179,18 +183,11 @@ enum Subcommand {
+@@ -177,18 +181,11 @@ enum Subcommand {
      /// [experimental] Run the app server or related tooling.
      AppServer(AppServerCommand),
  
@@ -6030,7 +6045,7 @@ index 0e01eab976c245d00608e2dbd71eb239e28dfe4a..2a4171ba89d9760620f6be9b29c554df
  
      /// Diagnose local Codex installation, config, auth, and runtime health.
      Doctor(DoctorCommand),
-@@ -233,10 +230,6 @@ enum Subcommand {
+@@ -231,10 +228,6 @@ enum Subcommand {
      /// Fork a previous interactive session (picker by default; use --last to fork the most recent).
      Fork(ForkCommand),
  
@@ -6041,7 +6056,7 @@ index 0e01eab976c245d00608e2dbd71eb239e28dfe4a..2a4171ba89d9760620f6be9b29c554df
      /// Internal: run the responses API proxy.
      #[clap(hide = true)]
      ResponsesApiProxy(ResponsesApiProxyArgs),
-@@ -679,7 +672,11 @@ enum AppServerDaemonSubcommand {
+@@ -680,7 +673,11 @@ enum AppServerDaemonSubcommand {
      /// Restart the local app server daemon.
      Restart,
  
@@ -6054,7 +6069,7 @@ index 0e01eab976c245d00608e2dbd71eb239e28dfe4a..2a4171ba89d9760620f6be9b29c554df
      Update {
          /// Copy and pin this CLI package.
          #[arg(long)]
-@@ -689,12 +686,6 @@ enum AppServerDaemonSubcommand {
+@@ -690,12 +687,6 @@ enum AppServerDaemonSubcommand {
          yes: bool,
      },
  
@@ -6067,7 +6082,7 @@ index 0e01eab976c245d00608e2dbd71eb239e28dfe4a..2a4171ba89d9760620f6be9b29c554df
      /// Stop the local app server daemon.
      Stop,
  
-@@ -766,7 +757,7 @@ fn parse_socket_path(raw: &str) -> Result<AbsolutePathBuf, String> {
+@@ -767,7 +758,7 @@ fn parse_socket_path(raw: &str) -> Result<AbsolutePathBuf, String> {
  }
  
  /// Handle the app exit and print the results. Optionally run the update action.
@@ -6076,7 +6091,7 @@ index 0e01eab976c245d00608e2dbd71eb239e28dfe4a..2a4171ba89d9760620f6be9b29c554df
      exit_info: AppExitInfo,
      cli_executable: Option<&std::path::Path>,
  ) -> anyhow::Result<()> {
-@@ -794,99 +785,56 @@ fn handle_app_exit(
+@@ -792,99 +783,56 @@ fn handle_app_exit(
          std::process::exit(1);
      }
      if let Some(action) = update_action {
@@ -6210,7 +6225,7 @@ index 0e01eab976c245d00608e2dbd71eb239e28dfe4a..2a4171ba89d9760620f6be9b29c554df
      #[cfg(debug_assertions)]
      {
          anyhow::bail!(
-@@ -898,10 +846,10 @@ fn run_update_command() -> anyhow::Result<()> {
+@@ -896,10 +844,10 @@ fn run_update_command() -> anyhow::Result<()> {
      {
          let Some(action) = codex_tui::get_update_action() else {
              anyhow::bail!(
@@ -6223,9 +6238,9 @@ index 0e01eab976c245d00608e2dbd71eb239e28dfe4a..2a4171ba89d9760620f6be9b29c554df
      }
  }
  
-@@ -1123,6 +1071,9 @@ async fn dispatch_cli(
-         .shared
-         .take_auto_review_config_overrides(&mut root_config_overrides);
+@@ -1140,6 +1088,9 @@ async fn dispatch_cli(
+             .take_auto_review_config_overrides(&mut root_config_overrides);
+     }
      reject_root_strict_config_for_subcommand(root_strict_config, &subcommand)?;
 +    if subcommand.is_none() {
 +        reject_removed_launcher_prompt(interactive.prompt.as_deref())?;
@@ -6233,7 +6248,7 @@ index 0e01eab976c245d00608e2dbd71eb239e28dfe4a..2a4171ba89d9760620f6be9b29c554df
      if let Some(subcommand) = subcommand.as_ref() {
          profile_v2_for_subcommand(&interactive, subcommand)?;
      }
-@@ -1130,7 +1081,7 @@ async fn dispatch_cli(
+@@ -1147,7 +1098,7 @@ async fn dispatch_cli(
      let launch_tui = move |interactive, remote, auth_token_env, arg0_paths| async move {
          let exit_info =
              run_interactive_tui(interactive, remote, auth_token_env, arg0_paths).await?;
@@ -6242,7 +6257,7 @@ index 0e01eab976c245d00608e2dbd71eb239e28dfe4a..2a4171ba89d9760620f6be9b29c554df
      };
      let open_agents_overview = matches!(&subcommand, Some(Subcommand::Agents(_)));
      match subcommand {
-@@ -1442,10 +1393,17 @@ async fn dispatch_cli(
+@@ -1452,10 +1403,17 @@ async fn dispatch_cli(
                          };
                          print_app_server_daemon_output(command).await?;
                      }
@@ -6264,7 +6279,7 @@ index 0e01eab976c245d00608e2dbd71eb239e28dfe4a..2a4171ba89d9760620f6be9b29c554df
                          let result = codex_app_server_daemon::update_from_cli(|request| {
                              daemon_install::confirm_install(request, yes)
                          })
-@@ -1461,31 +1419,13 @@ async fn dispatch_cli(
+@@ -1471,31 +1429,13 @@ async fn dispatch_cli(
                              println!("{}", serde_json::to_string(&output)?);
                          }
                      }
@@ -6298,7 +6313,7 @@ index 0e01eab976c245d00608e2dbd71eb239e28dfe4a..2a4171ba89d9760620f6be9b29c554df
                          ..
                      } => {
                          let cli_overrides = root_config_overrides
-@@ -1497,36 +1437,15 @@ async fn dispatch_cli(
+@@ -1507,36 +1447,15 @@ async fn dispatch_cli(
                              .await
                              .map_err(anyhow::Error::from);
                          let http_client_factory = updater_http_client_factory(config)?;
@@ -6344,7 +6359,7 @@ index 0e01eab976c245d00608e2dbd71eb239e28dfe4a..2a4171ba89d9760620f6be9b29c554df
                      }
                  },
                  Some(AppServerSubcommand::Proxy(proxy_cli)) => {
-@@ -1561,30 +1480,6 @@ async fn dispatch_cli(
+@@ -1571,30 +1490,6 @@ async fn dispatch_cli(
                  }
              }
          }
@@ -6375,7 +6390,7 @@ index 0e01eab976c245d00608e2dbd71eb239e28dfe4a..2a4171ba89d9760620f6be9b29c554df
          Some(Subcommand::Resume(ResumeCommand {
              session_id,
              last,
-@@ -1783,13 +1678,13 @@ async fn dispatch_cli(
+@@ -1793,13 +1688,13 @@ async fn dispatch_cli(
              )?;
              print_completion(completion_cli);
          }
@@ -6391,7 +6406,7 @@ index 0e01eab976c245d00608e2dbd71eb239e28dfe4a..2a4171ba89d9760620f6be9b29c554df
          }
          Some(Subcommand::Doctor(doctor_cli)) => {
              reject_remote_mode_for_subcommand(
-@@ -1805,19 +1700,6 @@ async fn dispatch_cli(
+@@ -1815,19 +1710,6 @@ async fn dispatch_cli(
              )
              .await?;
          }
@@ -6411,7 +6426,7 @@ index 0e01eab976c245d00608e2dbd71eb239e28dfe4a..2a4171ba89d9760620f6be9b29c554df
          Some(Subcommand::Sandbox(SandboxCommand {
              host: mut sandbox_cli,
              subcommand,
-@@ -2391,6 +2273,24 @@ fn reject_unsupported_worktree_for_subcommand(
+@@ -2398,6 +2280,24 @@ fn reject_unsupported_worktree_for_subcommand(
      }
  }
  
@@ -6436,7 +6451,7 @@ index 0e01eab976c245d00608e2dbd71eb239e28dfe4a..2a4171ba89d9760620f6be9b29c554df
  fn reject_root_strict_config_for_subcommand(
      strict_config: bool,
      subcommand: &Option<Subcommand>,
-@@ -2439,19 +2339,15 @@ fn unsupported_subcommand_name_for_strict_config(
+@@ -2446,19 +2346,15 @@ fn unsupported_subcommand_name_for_strict_config(
          Some(Subcommand::AppServer(app_server)) => {
              Some(app_server_subcommand_name(app_server.subcommand.as_ref()))
          }
@@ -6457,7 +6472,7 @@ index 0e01eab976c245d00608e2dbd71eb239e28dfe4a..2a4171ba89d9760620f6be9b29c554df
          Some(Subcommand::Sandbox(_)) => Some("sandbox"),
          Some(Subcommand::Debug(_)) => Some("debug"),
          Some(Subcommand::Execpolicy(_)) => Some("execpolicy"),
-@@ -2502,12 +2398,6 @@ fn app_server_subcommand_name(subcommand: Option<&AppServerSubcommand>) -> &'sta
+@@ -2509,12 +2405,6 @@ fn app_server_subcommand_name(subcommand: Option<&AppServerSubcommand>) -> &'sta
              AppServerDaemonSubcommand::Start => "app-server daemon start",
              AppServerDaemonSubcommand::Restart => "app-server daemon restart",
              AppServerDaemonSubcommand::Update { .. } => "app-server daemon update",
@@ -6470,7 +6485,7 @@ index 0e01eab976c245d00608e2dbd71eb239e28dfe4a..2a4171ba89d9760620f6be9b29c554df
              AppServerDaemonSubcommand::Stop => "app-server daemon stop",
              AppServerDaemonSubcommand::Version => "app-server daemon version",
              AppServerDaemonSubcommand::PidUpdateLoop { .. } => "app-server daemon pid-update-loop",
-@@ -2535,12 +2425,24 @@ fn updater_http_client_factory(
+@@ -2542,12 +2432,24 @@ fn updater_http_client_factory(
      Ok(config.http_client_factory())
  }
  
@@ -6501,7 +6516,7 @@ index 0e01eab976c245d00608e2dbd71eb239e28dfe4a..2a4171ba89d9760620f6be9b29c554df
  }
  
  async fn run_interactive_tui(
-@@ -2833,52 +2735,6 @@ mod tests {
+@@ -2860,52 +2762,6 @@ mod tests {
          assert!(size < 64 * 1024, "interactive TUI future is {size} bytes");
      }
  
@@ -6554,7 +6569,7 @@ index 0e01eab976c245d00608e2dbd71eb239e28dfe4a..2a4171ba89d9760620f6be9b29c554df
      #[tokio::test]
      async fn updater_http_client_factory_honors_respect_system_proxy() {
          let codex_home = tempfile::tempdir().expect("temporary Codex home");
-@@ -3607,7 +3463,24 @@ enabled = true
+@@ -3640,7 +3496,24 @@ enabled = true
      #[test]
      fn update_parses_as_update_subcommand() {
          let cli = MultitoolCli::try_parse_from(["codex", "update"]).expect("parse");
@@ -6580,7 +6595,7 @@ index 0e01eab976c245d00608e2dbd71eb239e28dfe4a..2a4171ba89d9760620f6be9b29c554df
      }
  
      #[test]
-@@ -4404,17 +4277,17 @@ enabled = true
+@@ -4422,17 +4295,17 @@ enabled = true
              "`--strict-config` is not supported for `codex mcp`"
          );
  
@@ -6601,7 +6616,7 @@ index 0e01eab976c245d00608e2dbd71eb239e28dfe4a..2a4171ba89d9760620f6be9b29c554df
          );
      }
  
-@@ -4435,31 +4308,31 @@ enabled = true
+@@ -4453,31 +4326,31 @@ enabled = true
      }
  
      #[test]
@@ -6656,7 +6671,7 @@ index 0e01eab976c245d00608e2dbd71eb239e28dfe4a..2a4171ba89d9760620f6be9b29c554df
      }
  
      #[test]
-@@ -4746,24 +4619,17 @@ enabled = true
+@@ -4764,24 +4637,17 @@ enabled = true
                  subcommand: AppServerDaemonSubcommand::Restart
              }))
          ));
@@ -6693,11 +6708,11 @@ index 0e01eab976c245d00608e2dbd71eb239e28dfe4a..2a4171ba89d9760620f6be9b29c554df
              app_server_from_args(["codex", "app-server", "daemon", "stop"].as_ref()).subcommand,
              Some(AppServerSubcommand::Daemon(AppServerDaemonCommand {
 diff --git a/codex-rs/cli/src/plugin_cmd.rs b/codex-rs/cli/src/plugin_cmd.rs
-index 2b14c8e30306c3098b4199797508b0ee9ffd4669..d3034f4912688cc74ce2b877397805bd381aa554 100644
+index bc65acaf941193b8377d3dc90b58d8fb7af93d70..2dd27873c5b83e7710fc9e790fe78149ddaf1fbd 100644
 --- a/codex-rs/cli/src/plugin_cmd.rs
 +++ b/codex-rs/cli/src/plugin_cmd.rs
-@@ -46,6 +46,13 @@ use std::sync::Arc;
- 
+@@ -49,6 +49,13 @@ use std::sync::Arc;
+ use crate::cloud_config;
  use crate::marketplace_cmd::MarketplaceCli;
  
 +/// Whether codEx consults the vendor's remote plugin catalog.
@@ -6711,7 +6726,7 @@ index 2b14c8e30306c3098b4199797508b0ee9ffd4669..d3034f4912688cc74ce2b877397805bd
  const OPENAI_PRIMARY_RUNTIME_MARKETPLACE_NAME: &str = "openai-primary-runtime";
  
 @@ -692,6 +699,10 @@ pub async fn run_plugin_remove(
-     let context = load_plugin_command_context(overrides, Some(&selection.marketplace_name)).await?;
+         plugin_command_context_from_config(config, Some(&selection.marketplace_name)).await?;
  
      if selection.marketplace_name == REMOTE_GLOBAL_MARKETPLACE_NAME {
 +        ensure!(
@@ -6721,7 +6736,7 @@ index 2b14c8e30306c3098b4199797508b0ee9ffd4669..d3034f4912688cc74ce2b877397805bd
          ensure!(
              context.plugins_input.plugins_enabled,
              "remote plugins are not enabled"
-@@ -853,6 +864,18 @@ async fn fetch_remote_marketplaces(
+@@ -866,6 +877,18 @@ async fn fetch_remote_marketplaces(
      marketplace_name: Option<&str>,
      cache_mode: RemotePluginCatalogCacheMode,
  ) -> Result<RemoteMarketplaceListing> {
@@ -8964,7 +8979,7 @@ index b90dc1e2836dfec354f2dd8706307d52c5f96bf4..00000000000000000000000000000000
 -    }
 -}
 diff --git a/codex-rs/cli/tests/app_server_daemon.rs b/codex-rs/cli/tests/app_server_daemon.rs
-index 4a1b4c3499eb8f21944d8221626d4a0e3bfa8d60..c5ba0b74d8a3e378bce75ae8d168edd2da77b3b6 100644
+index b8e31eaec99fe85f6bb3b7212a952806c6c374d2..2723a88bc67b1da36f39ac7c1b413375a28e5072 100644
 --- a/codex-rs/cli/tests/app_server_daemon.rs
 +++ b/codex-rs/cli/tests/app_server_daemon.rs
 @@ -19,6 +19,25 @@ use anyhow::ensure;
@@ -8993,7 +9008,7 @@ index 4a1b4c3499eb8f21944d8221626d4a0e3bfa8d60..c5ba0b74d8a3e378bce75ae8d168edd2
  #[test]
  fn managed_daemon_restarts_from_deleted_working_directory() -> Result<()> {
      let daemon = TestDaemon::new()?;
-@@ -561,7 +580,7 @@ fn unmanaged_app_server_does_not_launch_updater() -> Result<()> {
+@@ -603,7 +622,7 @@ fn unmanaged_app_server_does_not_launch_updater() -> Result<()> {
      let output = daemon.lifecycle("start")?;
      assert_eq!(output["status"], "alreadyRunning");
      assert_eq!(output["backend"], Value::Null);
@@ -9002,7 +9017,7 @@ index 4a1b4c3499eb8f21944d8221626d4a0e3bfa8d60..c5ba0b74d8a3e378bce75ae8d168edd2
      assert!(
          !daemon
              .home
-@@ -582,7 +601,7 @@ fn manual_update_rejects_an_unowned_installation() -> Result<()> {
+@@ -624,7 +643,7 @@ fn manual_update_rejects_an_unowned_installation() -> Result<()> {
              .join("packages/standalone/current/bin/codex"),
      )?;
  
@@ -9012,10 +9027,10 @@ index 4a1b4c3499eb8f21944d8221626d4a0e3bfa8d60..c5ba0b74d8a3e378bce75ae8d168edd2
      assert!(daemon.pid("app-server-updater.pid").is_err());
      Ok(())
 diff --git a/codex-rs/cli/tests/worktree.rs b/codex-rs/cli/tests/worktree.rs
-index cff2b8fe0f64182a748375e52a1646e53a749e7c..37dac2b78923df03df4e76248a32be4a8f4c8a26 100644
+index 0eba7bfd92a67469352664f0c734b12c0c5fee86..14ecb378205c9399532429b3ec038ae80c16e01f 100644
 --- a/codex-rs/cli/tests/worktree.rs
 +++ b/codex-rs/cli/tests/worktree.rs
-@@ -611,7 +611,7 @@ trust_level = "trusted"
+@@ -613,7 +613,7 @@ trust_level = "trusted"
          if matches!(startup_result, Ok(Ok(()))) && renamed.is_ok() {
              if !fork && backend == "embedded" {
                  for (input, expected) in [
@@ -9025,10 +9040,10 @@ index cff2b8fe0f64182a748375e52a1646e53a749e7c..37dac2b78923df03df4e76248a32be4a
                      ("\x1b[B\r", "Updating the local background server..."),
                  ] {
 diff --git a/codex-rs/tui/src/app.rs b/codex-rs/tui/src/app.rs
-index 766afaa4fc09f4dbe854d5a36651053ef49ba1a2..1f4e23093a5d206569d64df2ec4b710b07c57fbb 100644
+index 7f3925170c59996c58b433b9b32117c80969d808..9f7db4af0c95211de4563c9845b3956954a293b9 100644
 --- a/codex-rs/tui/src/app.rs
 +++ b/codex-rs/tui/src/app.rs
-@@ -248,7 +248,6 @@ mod misalignment_policy;
+@@ -249,7 +249,6 @@ mod misalignment_policy;
  mod model_defaults;
  mod new_session;
  mod quick_dials;
@@ -9036,7 +9051,7 @@ index 766afaa4fc09f4dbe854d5a36651053ef49ba1a2..1f4e23093a5d206569d64df2ec4b710b
  mod turn_tips;
  pub(crate) use new_session::has_launch_setting;
  mod archived_thread;
-@@ -643,8 +642,6 @@ pub(crate) struct App {
+@@ -656,8 +655,6 @@ pub(crate) struct App {
      pub(crate) pending_update_action: Option<UpdateAction>,
      /// Retained through all loop exits so shutdown cannot interrupt stop followed by start.
      daemon_restart: Option<JoinHandle<anyhow::Result<codex_app_server_daemon::LifecycleOutput>>>,
@@ -9046,10 +9061,10 @@ index 766afaa4fc09f4dbe854d5a36651053ef49ba1a2..1f4e23093a5d206569d64df2ec4b710b
      ///
      /// When this matches the active thread, its `ShutdownComplete` should lead to
 diff --git a/codex-rs/tui/src/app/daemon_menu.rs b/codex-rs/tui/src/app/daemon_menu.rs
-index 66026d744000ef6fac9fe7b625b80c4d2c497c11..100bfe0042003ae8d73d1a9d51a249a213bb1c4a 100644
+index ea8dd1da856281cb7341727092e10a7869da06f0..0a93694bab876c9649d8af092acad40cf09003ad 100644
 --- a/codex-rs/tui/src/app/daemon_menu.rs
 +++ b/codex-rs/tui/src/app/daemon_menu.rs
-@@ -79,28 +79,23 @@ impl App {
+@@ -83,29 +83,24 @@ impl App {
              .package_layout
              .is_some()
          });
@@ -9061,6 +9076,7 @@ index 66026d744000ef6fac9fe7b625b80c4d2c497c11..100bfe0042003ae8d73d1a9d51a249a2
 -            (DaemonUpdateSource::ThisCli, "Use this CLI build"),
 -        ]
 -        .into_iter()
+-        .filter(|_| updates_allowed)
 -        .map(|(source, name)| SelectionItem {
 -            name: name.to_string(),
 -            is_disabled: unavailable.is_some(),
@@ -9080,6 +9096,7 @@ index 66026d744000ef6fac9fe7b625b80c4d2c497c11..100bfe0042003ae8d73d1a9d51a249a2
 +        let mut items: Vec<SelectionItem> =
 +            [(DaemonUpdateSource::ThisCli, "Update from this CLI build")]
 +                .into_iter()
++                .filter(|_| updates_allowed)
 +                .map(|(source, name)| SelectionItem {
 +                    name: name.to_string(),
 +                    is_disabled: unavailable.is_some(),
@@ -9095,7 +9112,7 @@ index 66026d744000ef6fac9fe7b625b80c4d2c497c11..100bfe0042003ae8d73d1a9d51a249a2
          items.push(SelectionItem {
              name: "Restart background server".to_string(),
              is_disabled: !self
-@@ -175,12 +170,17 @@ impl App {
+@@ -180,12 +175,17 @@ impl App {
              return;
          }
          let mut explanation = match source {
@@ -9117,7 +9134,7 @@ index 66026d744000ef6fac9fe7b625b80c4d2c497c11..100bfe0042003ae8d73d1a9d51a249a2
          };
          explanation.push_str("\nThis may restart the daemon and interrupt active or queued work.\nCodex exits to update in this terminal. Relaunch it afterward.");
 diff --git a/codex-rs/tui/src/app/daemon_menu_tests.rs b/codex-rs/tui/src/app/daemon_menu_tests.rs
-index 473d52b66361a91a3b454a218ea35003f2420368..9fb82df1e4c3668452578746a11d8fcf70e92479 100644
+index f8f58f65eefec65988ab182a25c6e057bf2b549c..d516e1c783838242257162809b23a4a351cfb261 100644
 --- a/codex-rs/tui/src/app/daemon_menu_tests.rs
 +++ b/codex-rs/tui/src/app/daemon_menu_tests.rs
 @@ -91,29 +91,19 @@ async fn daemon_menu_is_read_only_and_confirmation_can_cancel_or_handoff() {
@@ -9134,7 +9151,7 @@ index 473d52b66361a91a3b454a218ea35003f2420368..9fb82df1e4c3668452578746a11d8fcf
 -    ] {
 +    {
          app.daemon_cli_executable = executable.clone();
-         app.open_daemon_menu();
+         app.open_daemon_menu(/*policy_error*/ None);
 -        if source == DaemonUpdateSource::PublicStable {
 -            insta::assert_snapshot!(
 -                "daemon_menu",
@@ -9208,7 +9225,7 @@ index 473d52b66361a91a3b454a218ea35003f2420368..9fb82df1e4c3668452578746a11d8fcf
 -        DaemonUpdateSource::PublicStable,
 -        DaemonUpdateSource::ThisCli,
 -    ] {
--        app.open_daemon_menu();
+-        app.open_daemon_menu(/*policy_error*/ None);
 -        if source == DaemonUpdateSource::PublicStable {
 -            insta::assert_snapshot!(
 -                "daemon_disconnected",
@@ -9233,7 +9250,7 @@ index 473d52b66361a91a3b454a218ea35003f2420368..9fb82df1e4c3668452578746a11d8fcf
 -            matches!(rx.try_recv().unwrap(), AppEvent::RunDaemonUpdate(selected) if selected == source)
 -        );
 -    }
-+    app.open_daemon_menu();
++    app.open_daemon_menu(/*policy_error*/ None);
 +    insta::assert_snapshot!(
 +        "daemon_disconnected",
 +        render_bottom_popup(&app.chat_widget, /*width*/ 80)
@@ -9272,13 +9289,13 @@ index 473d52b66361a91a3b454a218ea35003f2420368..9fb82df1e4c3668452578746a11d8fcf
 +    assert!(rx.try_recv().is_err());
  
      app.daemon_cli_executable = None;
-     app.open_daemon_menu();
+     app.open_daemon_menu(/*policy_error*/ None);
 diff --git a/codex-rs/tui/src/app/remote_control.rs b/codex-rs/tui/src/app/remote_control.rs
 deleted file mode 100644
-index cf39e3778b22dbe3add905142cb37ce355dd8a5e..0000000000000000000000000000000000000000
+index 5d29223a1d20d2d571fe0e328aec6d661dca5ed2..0000000000000000000000000000000000000000
 --- a/codex-rs/tui/src/app/remote_control.rs
 +++ /dev/null
-@@ -1,375 +0,0 @@
+@@ -1,383 +0,0 @@
 -//! Remote control configures the entire local daemon. Device pairing is a separate action,
 -//! and pairing codes are redacted from event diagnostics.
 -
@@ -9293,9 +9310,12 @@ index cf39e3778b22dbe3add905142cb37ce355dd8a5e..00000000000000000000000000000000
 -use codex_app_server_protocol::RemoteControlConnectionStatus;
 -use codex_app_server_protocol::RemoteControlPairingStartParams;
 -use codex_app_server_protocol::RemoteControlPairingStartResponse;
+-use codex_features::Feature;
 -use std::time::Duration;
 -
 -const OPERATION_TIMEOUT: Duration = Duration::from_secs(/*secs*/ 30);
+-const ADMIN_UPDATE_GUIDANCE: &str =
+-    "Contact your administrator to update the background server for persistent remote control.";
 -
 -#[derive(Debug, Clone, Copy)]
 -pub(crate) enum Action {
@@ -9469,9 +9489,10 @@ index cf39e3778b22dbe3add905142cb37ce355dd8a5e..00000000000000000000000000000000
 -    app.remote_control_pending = true;
 -    let backend_id = daemon.backend_id();
 -    let tx = app.app_event_tx.app_event_tx.clone();
+-    let updates_allowed = app.config.features.enabled(Feature::DaemonUpdates);
 -    tokio::spawn(async move {
 -        let operation = async {
--            match verified_daemon_session(endpoint.as_path(), backend_id).await {
+-            match verified_daemon_session(endpoint.as_path(), backend_id, updates_allowed).await {
 -                Ok((session, settings_file)) => {
 -                    let mut result = run(session, action).await;
 -                    let expected = match (&action, &result) {
@@ -9525,6 +9546,7 @@ index cf39e3778b22dbe3add905142cb37ce355dd8a5e..00000000000000000000000000000000
 -async fn verified_daemon_session(
 -    endpoint: &std::path::Path,
 -    backend_id: BackendId,
+-    updates_allowed: bool,
 -) -> Result<(AppServerSession, std::path::PathBuf), String> {
 -    let status = codex_app_server_daemon::run(codex_app_server_daemon::LifecycleCommand::Version)
 -        .await
@@ -9566,9 +9588,12 @@ index cf39e3778b22dbe3add905142cb37ce355dd8a5e..00000000000000000000000000000000
 -                || semver::Version::parse("0.163.0-alpha.2").is_ok_and(|minimum| v >= minimum)
 -        });
 -    if !supported {
--        return Err(
--            "Update the background server with /daemon to use persistent remote control.".into(),
--        );
+-        return Err(if updates_allowed {
+-            "Update the background server with /daemon to use persistent remote control."
+-        } else {
+-            ADMIN_UPDATE_GUIDANCE
+-        }
+-        .into());
 -    }
 -    let home = status
 -        .socket_path
@@ -9656,10 +9681,10 @@ index cf39e3778b22dbe3add905142cb37ce355dd8a5e..00000000000000000000000000000000
 -mod tests;
 diff --git a/codex-rs/tui/src/app/remote_control_tests.rs b/codex-rs/tui/src/app/remote_control_tests.rs
 deleted file mode 100644
-index 785f4adf08bf7b4e4bbfb24f3ea1462473bdd198..0000000000000000000000000000000000000000
+index f62dafbe15b0ee5fa6807a3e6339f9a9b8ab9893..0000000000000000000000000000000000000000
 --- a/codex-rs/tui/src/app/remote_control_tests.rs
 +++ /dev/null
-@@ -1,124 +0,0 @@
+@@ -1,126 +0,0 @@
 -#![cfg(test)]
 -
 -use super::*;
@@ -9729,6 +9754,8 @@ index 785f4adf08bf7b4e4bbfb24f3ea1462473bdd198..00000000000000000000000000000000
 -        "Pairing([redacted])"
 -    );
 -    chat.show_selection_view(pairing("ABCD-EFGH".into()));
+-    views.push(render_bottom_popup(&chat, /*width*/ 80));
+-    chat.show_selection_view(menu(/*connection*/ None, ADMIN_UPDATE_GUIDANCE));
 -    views.push(render_bottom_popup(&chat, /*width*/ 80));
 -    insta::assert_snapshot!("rc_menu", views.join("\n\n"));
 -}
@@ -9939,10 +9966,10 @@ index 59a21ec2dd940dd7967428c9434bbdca21444212..4dcd62e8df1870c7608f09efe2576abf
    enter select · esc back
 diff --git a/codex-rs/tui/src/app/snapshots/codex_tui__app__remote_control__tests__rc_menu.snap b/codex-rs/tui/src/app/snapshots/codex_tui__app__remote_control__tests__rc_menu.snap
 deleted file mode 100644
-index 147bef15c072e0f66221099fab62a374380fc8be..0000000000000000000000000000000000000000
+index 5584196b4e222f204c6c7db659211ca2524fd8e1..0000000000000000000000000000000000000000
 --- a/codex-rs/tui/src/app/snapshots/codex_tui__app__remote_control__tests__rc_menu.snap
 +++ /dev/null
-@@ -1,48 +0,0 @@
+@@ -1,57 +0,0 @@
 ----
 -source: tui/src/app/remote_control_tests.rs
 -expression: "views.join(\"\\n\\n\")"
@@ -9991,6 +10018,15 @@ index 147bef15c072e0f66221099fab62a374380fc8be..00000000000000000000000000000000
 -› 1. Done
 -
 -  enter select · esc back
+-
+-  Remote control
+-  Contact your administrator to update the background server for persistent
+-  remote control.
+-
+-
+-›    Enable (disabled)
+-
+-  enter select · esc back
 diff --git a/codex-rs/tui/src/app/snapshots/codex_tui__app__turn_tips__tests__working_tip_selected.snap b/codex-rs/tui/src/app/snapshots/codex_tui__app__turn_tips__tests__working_tip_selected.snap
 index 870b86f61cf4b6daa6a73074549ed7e558a0a3d0..47b5e478306f048d3bf9b0aa9f5e942af46a9eec 100644
 --- a/codex-rs/tui/src/app/snapshots/codex_tui__app__turn_tips__tests__working_tip_selected.snap
@@ -10012,10 +10048,10 @@ index 870b86f61cf4b6daa6a73074549ed7e558a0a3d0..47b5e478306f048d3bf9b0aa9f5e942a
                                                                 Copying 5 chars…
  
 diff --git a/codex-rs/tui/src/app/startup.rs b/codex-rs/tui/src/app/startup.rs
-index d1fb8e0ac127de5740b80182aca6e3b847d8d52f..fba14f3f1cf02bd37e8f9a11a50b4b5b93737bbe 100644
+index 7cd825e6ba7e02f1c49366d6d42f38618e197900..7b23c55970d45fccb14d90c0fd4f8e07cf9deb11 100644
 --- a/codex-rs/tui/src/app/startup.rs
 +++ b/codex-rs/tui/src/app/startup.rs
-@@ -1088,7 +1088,6 @@ See the Codex keymap documentation for supported actions and examples."
+@@ -1180,7 +1180,6 @@ See the Codex keymap documentation for supported actions and examples."
              daemon_cli_executable,
              pending_update_action: None,
              daemon_restart: None,
@@ -10023,7 +10059,7 @@ index d1fb8e0ac127de5740b80182aca6e3b847d8d52f..fba14f3f1cf02bd37e8f9a11a50b4b5b
              pending_shutdown_exit_thread_id: None,
              windows_sandbox: WindowsSandboxState {
                  prompt_after_trust: should_prompt_windows_sandbox_nux_at_startup
-@@ -1593,15 +1592,6 @@ See the Codex keymap documentation for supported actions and examples."
+@@ -1723,15 +1722,6 @@ See the Codex keymap documentation for supported actions and examples."
                          {
                              backends.parked_inputs_mut(slot).remove(thread_id);
                          }
@@ -10040,10 +10076,10 @@ index d1fb8e0ac127de5740b80182aca6e3b847d8d52f..fba14f3f1cf02bd37e8f9a11a50b4b5b
                              AppEvent::ChooseCloudEnvironment => {
                                  if let Some(source) = cloud_draft
 diff --git a/codex-rs/tui/src/app/test_support.rs b/codex-rs/tui/src/app/test_support.rs
-index d3800685539ca1abddd9f0e7132ea45f0821ab5a..41b883e22f9228c430ee2475e851fde52c421ba2 100644
+index 8b8d76f99fd102c0cda080e2d79b5d44356e7590..29b49df3646c37118f057c1899519e2727038a66 100644
 --- a/codex-rs/tui/src/app/test_support.rs
 +++ b/codex-rs/tui/src/app/test_support.rs
-@@ -117,7 +117,6 @@ pub(crate) async fn make_test_app() -> Box<App> {
+@@ -126,7 +126,6 @@ pub(crate) async fn make_test_app() -> Box<App> {
          daemon_cli_executable: None,
          pending_update_action: None,
          daemon_restart: None,
@@ -10052,10 +10088,10 @@ index d3800685539ca1abddd9f0e7132ea45f0821ab5a..41b883e22f9228c430ee2475e851fde5
          windows_sandbox: WindowsSandboxState::default(),
          thread_event_channels: HashMap::new(),
 diff --git a/codex-rs/tui/src/app/tests/active_reconnect_tests.rs b/codex-rs/tui/src/app/tests/active_reconnect_tests.rs
-index a56a3badc7d5806759ba140ae7c6194633c8fdae..de25a0ed2a2948cdefebabcbfd0e17b0f7d5856a 100644
+index 142c252a6d1ca98ee4bcfc38292b4bfb78d05aeb..37967e30a62e0659b6618a415a0d2114b8c6dbe0 100644
 --- a/codex-rs/tui/src/app/tests/active_reconnect_tests.rs
 +++ b/codex-rs/tui/src/app/tests/active_reconnect_tests.rs
-@@ -442,6 +442,13 @@ async fn reconnect_restores_history_permissions_and_resumes_unsent_input() -> Re
+@@ -444,6 +444,13 @@ async fn reconnect_restores_history_permissions_and_resumes_unsent_input() -> Re
              assert!(ops.try_recv().is_err());
          } else if recovered_queue {
              assert!(!app.chat_widget.has_queued_follow_up_messages());
@@ -10223,10 +10259,10 @@ index fb15a05775d4063e2780ba29d0ae15e9ad5297c8..00000000000000000000000000000000
 -│ https://github.com/openai/codex/releases/latest                                                            │
 -╰────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
 diff --git a/codex-rs/tui/src/history_cell/tests.rs b/codex-rs/tui/src/history_cell/tests.rs
-index eb656264400c6c377a8d72644911ffa0f92f8902..a9b8b34d65a4bf210b03d091cf16a2901fcdf004 100644
+index 335307a2fd201a2897d32f39d9353ad549bbcdd8..8d5642a6db93a04e535ccac6c19036c5e5b77069 100644
 --- a/codex-rs/tui/src/history_cell/tests.rs
 +++ b/codex-rs/tui/src/history_cell/tests.rs
-@@ -1421,24 +1421,6 @@ fn standalone_unix_update_available_history_cell_snapshot() {
+@@ -1228,24 +1228,6 @@ fn standalone_unix_update_available_history_cell_snapshot() {
      insta::assert_snapshot!(rendered);
  }
  
@@ -10290,10 +10326,10 @@ index b547642270e9b9c612d1b62ccedf6d305b9b84d0..113a16dac9101bc10bf631a8ec0d9310
    3. Skip until next version
  
 diff --git a/codex-rs/tui/src/startup_orchestration.rs b/codex-rs/tui/src/startup_orchestration.rs
-index ce51253098c39d204f83a769f718c1c2c43e2d1b..2a0959a2a4f61a6291960acfd99452f1911d092a 100644
+index 3a03f893df4faa29143c3f6f4d7ee60dc0c7d485..bc0a646badf5ce808b2e4b589cd3ab28eff2cbb3 100644
 --- a/codex-rs/tui/src/startup_orchestration.rs
 +++ b/codex-rs/tui/src/startup_orchestration.rs
-@@ -1053,7 +1053,6 @@ pub(super) async fn run_main_inner(
+@@ -1066,7 +1066,6 @@ pub(super) async fn run_main_inner(
              (
                  "update_target",
                  match source {
@@ -10495,10 +10531,10 @@ index 7b3433e99251acee1d3ee06d62e5b1d4fd210b09..be30a6c46fc0865ca94dc34054cc130e
          }
      }
 diff --git a/codex-rs/tui/src/update_prompt.rs b/codex-rs/tui/src/update_prompt.rs
-index 30e948da89cf261acceecb5b4a3a2d648fb5ebb4..4f824ff79f8e7604a1635133a543548b219a7965 100644
+index c675bba22dc2053b9b059e24d51c127867e1e832..fc148b16421807b9dc01729e328e9169a85b1b58 100644
 --- a/codex-rs/tui/src/update_prompt.rs
 +++ b/codex-rs/tui/src/update_prompt.rs
-@@ -39,7 +39,8 @@ use ratatui::widgets::Wrap;
+@@ -41,7 +41,8 @@ use ratatui::widgets::Wrap;
  #[cfg(not(debug_assertions))]
  use tokio_stream::StreamExt;
  
@@ -10508,7 +10544,7 @@ index 30e948da89cf261acceecb5b4a3a2d648fb5ebb4..4f824ff79f8e7604a1635133a543548b
  
  #[cfg(not(debug_assertions))]
  pub(crate) enum UpdatePromptOutcome {
-@@ -205,7 +206,7 @@ impl WidgetRef for &UpdatePromptScreen {
+@@ -208,7 +209,7 @@ impl WidgetRef for &UpdatePromptScreen {
          Clear.render(area, buf);
          let mut column = FlexRenderable::new();
  
@@ -10517,7 +10553,7 @@ index 30e948da89cf261acceecb5b4a3a2d648fb5ebb4..4f824ff79f8e7604a1635133a543548b
  
          column.push(/*flex*/ 1, RenderableItem::Borrowed(&""));
          column.push(
-@@ -286,7 +287,7 @@ mod tests {
+@@ -289,7 +290,7 @@ mod tests {
          UpdatePromptScreen::new(
              FrameRequester::test_dummy(),
              "9.9.9".into(),
@@ -10827,17 +10863,18 @@ index 0000000000000000000000000000000000000000..93a2a8b492eea654a9b586bfd9e9e8ff
 +    }
 +}
 diff --git a/codex-rs/utils/cli/src/lib.rs b/codex-rs/utils/cli/src/lib.rs
-index 6e284d7bc13629880bed51e8bf626475b3f032af..4518675d05874c3c809e56797bd546871361daf5 100644
+index deaa3987368dee0b41780551dea0ef7734be14e8..134ef98d40595fe2b41bc81611174b2665c9253c 100644
 --- a/codex-rs/utils/cli/src/lib.rs
 +++ b/codex-rs/utils/cli/src/lib.rs
-@@ -1,5 +1,6 @@
+@@ -1,6 +1,7 @@
  mod approval_mode_cli_arg;
+ mod cloud_options;
  mod config_override;
 +mod fork;
  pub(crate) mod format_env_display;
  mod resume_command;
  mod sandbox_mode_cli_arg;
-@@ -9,6 +10,11 @@ pub use approval_mode_cli_arg::ApprovalModeCliArg;
+@@ -11,6 +12,11 @@ pub use cloud_options::CloudOptions;
  pub use codex_protocol::config_types::ProfileV2Name;
  pub use config_override::CliConfigOverrides;
  pub use config_override::collect_config_overrides;

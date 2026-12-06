@@ -1,4 +1,4 @@
-From b9cb2cdcccd7704e3e62b041354ee18dad1cfd6d Mon Sep 17 00:00:00 2001
+From fdc25598ce1c8ccadb4289872b6b963ecd5242fa Mon Sep 17 00:00:00 2001
 From: ref <ref@localhost>
 Date: Sat, 3 Oct 2026 03:22:22 +0000
 Subject: rewind: add /rewind conversation and workspace rollback
@@ -32,8 +32,8 @@ Subject: rewind: add /rewind conversation and workspace rollback
  codex-rs/tui/src/rewind/actions.rs            |  392 +++++
  codex-rs/tui/src/rewind/mod.rs                | 1405 +++++++++++++++++
  codex-rs/tui/src/rewind/rewind_tests.rs       | 1236 +++++++++++++++
- codex-rs/tui/src/slash_command.rs             |   15 +-
- 29 files changed, 4245 insertions(+), 333 deletions(-)
+ codex-rs/tui/src/slash_command.rs             |   17 +-
+ 29 files changed, 4246 insertions(+), 334 deletions(-)
  delete mode 100644 codex-rs/tui/src/app/snapshots/codex_tui__app__history_ui__tests__desktop_thread_open_error_history.snap
  delete mode 100644 codex-rs/tui/src/app/snapshots/codex_tui__app__history_ui__tests__desktop_thread_opened_history.snap
  create mode 100644 codex-rs/tui/src/chatwidget/snapshots/codex_tui__chatwidget__tests__rewind_scope_picker.snap
@@ -42,7 +42,7 @@ Subject: rewind: add /rewind conversation and workspace rollback
  create mode 100644 codex-rs/tui/src/rewind/rewind_tests.rs
 
 diff --git a/codex-rs/config/src/config_toml.rs b/codex-rs/config/src/config_toml.rs
-index c485a2e61413539987610a378836b22142cb92b4..90035774ed53b7b2f0c8833f41363f006915785d 100644
+index fbc9f11aeb84ee2f33fecd91466e5ff4e43521f4..5fae05689ee6c084e1a40f7817d630f1d80d1dc2 100644
 --- a/codex-rs/config/src/config_toml.rs
 +++ b/codex-rs/config/src/config_toml.rs
 @@ -546,10 +546,25 @@ pub struct ConfigToml {
@@ -74,10 +74,10 @@ index c485a2e61413539987610a378836b22142cb92b4..90035774ed53b7b2f0c8833f41363f00
      pub disable_paste_burst: Option<bool>,
  
 diff --git a/codex-rs/core/config.schema.json b/codex-rs/core/config.schema.json
-index 83704a7df62c0296eb6acf303de401262dfa1f93..1aff96d200892a331b634657ac2a9073176f56a6 100644
+index fc3683c65bc1e12e532866a69e3557251f27b208..fbeb1bbc2f3d6835fdaca3f70477ec69319cd51c 100644
 --- a/codex-rs/core/config.schema.json
 +++ b/codex-rs/core/config.schema.json
-@@ -8092,7 +8092,7 @@
+@@ -8202,7 +8202,7 @@
        "type": "string"
      },
      "check_for_update_on_startup": {
@@ -86,7 +86,7 @@ index 83704a7df62c0296eb6acf303de401262dfa1f93..1aff96d200892a331b634657ac2a9073
        "type": "boolean"
      },
      "cli_auth_credentials_store": {
-@@ -9292,6 +9292,21 @@
+@@ -9423,6 +9423,21 @@
        "description": "Review model override used by the `/review` feature.",
        "type": "string"
      },
@@ -109,10 +109,10 @@ index 83704a7df62c0296eb6acf303de401262dfa1f93..1aff96d200892a331b634657ac2a9073
        "allOf": [
          {
 diff --git a/codex-rs/core/src/config/config_tests.rs b/codex-rs/core/src/config/config_tests.rs
-index b05be8aaa062518c1bbc0e0a218da3e89fc36029..bf6ed3b6d68b36c63dd0dd4b58dfae4fa250eb21 100644
+index 4aa7fab9be12ced3559b6b7e7f344e51a0641fad..53155eb1781deecee761828b5b70e40d9e535606 100644
 --- a/codex-rs/core/src/config/config_tests.rs
 +++ b/codex-rs/core/src/config/config_tests.rs
-@@ -661,6 +661,41 @@ async fn load_config_resolves_update_plan_enabled() -> std::io::Result<()> {
+@@ -665,6 +665,41 @@ async fn load_config_resolves_update_plan_enabled() -> std::io::Result<()> {
      Ok(())
  }
  
@@ -155,10 +155,10 @@ index b05be8aaa062518c1bbc0e0a218da3e89fc36029..bf6ed3b6d68b36c63dd0dd4b58dfae4f
  async fn load_config_resolves_code_mode_config() -> std::io::Result<()> {
      let codex_home = tempdir()?;
 diff --git a/codex-rs/core/src/config/mod.rs b/codex-rs/core/src/config/mod.rs
-index e19b60095ea5cc5e1b8cb21c8b951aa812501b15..c575ae7f0e3f56548af9f5f57c392d32ea921177 100644
+index 85647daf79e86dbb1b6ac73e875fe25f5f0f217a..572d1ae89ca67a5e7009b6d98b203edac6f10d7a 100644
 --- a/codex-rs/core/src/config/mod.rs
 +++ b/codex-rs/core/src/config/mod.rs
-@@ -1229,10 +1229,24 @@ pub struct Config {
+@@ -1251,10 +1251,24 @@ pub struct Config {
      pub notices: Notice,
  
      /// When `true`, checks for Codex updates on startup and surfaces update prompts.
@@ -185,7 +185,7 @@ index e19b60095ea5cc5e1b8cb21c8b951aa812501b15..c575ae7f0e3f56548af9f5f57c392d32
      /// When true, disables burst-paste detection for typed input entirely.
      /// All characters are inserted as they are received, and no buffering
      /// or placeholder replacement will occur for fast keypress bursts.
-@@ -4518,7 +4532,13 @@ impl Config {
+@@ -4594,7 +4608,13 @@ impl Config {
          let compact_prompt = compact_prompt.or(file_compact_prompt);
          let review_model = override_review_model.or(cfg.review_model);
  
@@ -200,7 +200,7 @@ index e19b60095ea5cc5e1b8cb21c8b951aa812501b15..c575ae7f0e3f56548af9f5f57c392d32
          let model_catalog = load_model_catalog(cfg.model_catalog_json.clone())?;
  
          let log_dir = cfg
-@@ -4959,6 +4979,9 @@ impl Config {
+@@ -5042,6 +5062,9 @@ impl Config {
              active_project,
              notices,
              check_for_update_on_startup,
@@ -211,10 +211,10 @@ index e19b60095ea5cc5e1b8cb21c8b951aa812501b15..c575ae7f0e3f56548af9f5f57c392d32
                  .tui
                  .as_ref()
 diff --git a/codex-rs/thread-manager-sample/src/main.rs b/codex-rs/thread-manager-sample/src/main.rs
-index 05b8d8555b6af663587a5a8dc60da6b7ae5f0e22..62a785333547bb0a6f10f2f43b6a042c14331fa4 100644
+index eb92e735729ae63d4a717017dd017863c7f2216e..ef4f0d47c7cbd5b7cbeac33efd94a749efd158c0 100644
 --- a/codex-rs/thread-manager-sample/src/main.rs
 +++ b/codex-rs/thread-manager-sample/src/main.rs
-@@ -417,6 +417,9 @@ async fn new_config(
+@@ -419,6 +419,9 @@ async fn new_config(
          active_project: ProjectConfig { trust_level: None },
          notices: Notice::default(),
          check_for_update_on_startup: false,
@@ -225,30 +225,30 @@ index 05b8d8555b6af663587a5a8dc60da6b7ae5f0e22..62a785333547bb0a6f10f2f43b6a042c
          analytics_enabled: Some(false),
          feedback_enabled: false,
 diff --git a/codex-rs/tui/Cargo.toml b/codex-rs/tui/Cargo.toml
-index 79ae4afa11eb95d6cc859721b63bd80989d2f37e..1fc26d35c3df09a1c8d12a9c4e916406a2c3a06f 100644
+index c2db24728ac4c0d20f6efc7d0fca2b2dd2acff7d..c7c59c563191e2d98a76b2683ec4e83d4304cf57 100644
 --- a/codex-rs/tui/Cargo.toml
 +++ b/codex-rs/tui/Cargo.toml
-@@ -89,6 +89,7 @@ dirs = { workspace = true }
- dunce = { workspace = true }
+@@ -93,6 +93,7 @@ dunce = { workspace = true }
  http = { workspace = true }
+ icu_properties = { workspace = true }
  image = { workspace = true, features = ["jpeg", "png", "gif", "webp"] }
 +ignore = { workspace = true }
  itertools = { workspace = true }
  lazy_static = { workspace = true }
  pathdiff = { workspace = true }
 diff --git a/codex-rs/tui/src/app/event_dispatch.rs b/codex-rs/tui/src/app/event_dispatch.rs
-index 1f85a4ed0c4c66025a4246aed2698d61fa4c7002..051ff51b2e8451d4f31bea7e6849eabed6e22529 100644
+index 254545ac24b44180c3132c5e30c5bef9e8c557ef..4ebd5526fc0a0431ce44c7dd69b240446b47dd1a 100644
 --- a/codex-rs/tui/src/app/event_dispatch.rs
 +++ b/codex-rs/tui/src/app/event_dispatch.rs
-@@ -231,7 +231,6 @@ impl App {
-         };
-         match event {
-             AppEvent::OpenDaemonMenu => self.open_daemon_menu(),
+@@ -290,7 +290,6 @@ impl App {
+                 };
+                 self.open_daemon_menu(policy_error.as_deref());
+             }
 -            AppEvent::RemoteControl(_) | AppEvent::RemoteControlForBackend { .. } | AppEvent::RemoteControlFinished { .. } => {}
              AppEvent::ConfirmDaemonRestart => self.confirm_daemon_restart(),
              AppEvent::RunDaemonRestart => {
                  if self.chat_widget.remote_connection.as_ref().is_some_and(|connection| connection.is_managed_daemon)
-@@ -629,6 +628,37 @@ impl App {
+@@ -709,6 +708,37 @@ impl App {
              AppEvent::OpenResumePicker => {
                  self.pending_open_resume_picker = true;
              }
@@ -286,7 +286,7 @@ index 1f85a4ed0c4c66025a4246aed2698d61fa4c7002..051ff51b2e8451d4f31bea7e6849eabe
              AppEvent::OpenExternalAgentConfigMigration => {
                  let cwd = if self.chat_widget.thread_id().is_some()
                      || !app_server.uses_remote_workspace()
-@@ -873,6 +903,7 @@ impl App {
+@@ -974,6 +1004,7 @@ impl App {
                  thread_id,
                  selected_cell,
                  mut prompt,
@@ -294,7 +294,7 @@ index 1f85a4ed0c4c66025a4246aed2698d61fa4c7002..051ff51b2e8451d4f31bea7e6849eabe
              } => {
                  if self.chat_widget.thread_id() != Some(thread_id) {
                      return Ok(AppRunControl::Continue);
-@@ -1042,6 +1073,12 @@ impl App {
+@@ -1120,6 +1151,12 @@ impl App {
                  self.app_event_tx.send(AppEvent::FinishPromptRevert {
                      thread_id, nth_user_message,
                  });
@@ -307,7 +307,7 @@ index 1f85a4ed0c4c66025a4246aed2698d61fa4c7002..051ff51b2e8451d4f31bea7e6849eabe
              }
              AppEvent::FinishPromptRevert { thread_id, nth_user_message } => {
                  self.pending_thread_switch_resets -= 1;
-@@ -1727,9 +1764,6 @@ impl App {
+@@ -1830,9 +1867,6 @@ impl App {
              AppEvent::OpenUrlInBrowser { url } => {
                  self.open_url_in_browser(url);
              }
@@ -318,7 +318,7 @@ index 1f85a4ed0c4c66025a4246aed2698d61fa4c7002..051ff51b2e8451d4f31bea7e6849eabe
                  self.handle_pet_selected(tui, pet_id);
              }
 diff --git a/codex-rs/tui/src/app/history_ui.rs b/codex-rs/tui/src/app/history_ui.rs
-index 8228d9b8b7d3750d5cadcbc2a0f97dff94b68e34..60cf0ebafee5fc6e27cd03a4beb8fdf7a4222f1f 100644
+index 89c1d18f5ca53801ac6c980fadfef77832d92697..ddd90ec9c33516f79369b61fad3080fceb198b66 100644
 --- a/codex-rs/tui/src/app/history_ui.rs
 +++ b/codex-rs/tui/src/app/history_ui.rs
 @@ -1,4 +1,4 @@
@@ -327,16 +327,16 @@ index 8228d9b8b7d3750d5cadcbc2a0f97dff94b68e34..60cf0ebafee5fc6e27cd03a4beb8fdf7
  //!
  //! This module owns rendering the fresh session header, clearing inline or alternate-screen UI
  //! state, and resetting transcript-related app state after `/clear` or Ctrl-L. Owned-screen sessions
-@@ -8,8 +8,6 @@ use super::*;
- use crate::terminal_hyperlinks::HyperlinkLine;
- use std::sync::Weak;
+@@ -6,8 +6,6 @@
+ 
+ use super::*;
  
 -const DESKTOP_THREAD_OPENED_MESSAGE: &str = "Opened this session in the Desktop app.";
 -
- pub(super) struct RenderedHistoryTail {
-     pub(super) cell: Weak<dyn HistoryCell>,
-     pub(super) lines: Vec<HyperlinkLine>,
-@@ -306,20 +304,6 @@ impl App {
+ impl App {
+     pub(super) fn link_viewed_image(&self, cell: &mut dyn HistoryCell) {
+         if let Some(image) = cell
+@@ -129,20 +127,6 @@ impl App {
          }
      }
  
@@ -357,7 +357,7 @@ index 8228d9b8b7d3750d5cadcbc2a0f97dff94b68e34..60cf0ebafee5fc6e27cd03a4beb8fdf7
      pub(super) fn clear_ui_header_lines_with_version(
          &self,
          width: u16,
-@@ -448,82 +432,6 @@ impl App {
+@@ -268,82 +252,6 @@ impl App {
      }
  }
  
@@ -441,7 +441,7 @@ index 8228d9b8b7d3750d5cadcbc2a0f97dff94b68e34..60cf0ebafee5fc6e27cd03a4beb8fdf7
  #[path = "history_ui_tests.rs"]
  mod tests;
 diff --git a/codex-rs/tui/src/app/history_ui_tests.rs b/codex-rs/tui/src/app/history_ui_tests.rs
-index 46bbd9eb47775a77312379cbfaade63eaa306460..da456c16ea3831693eb40560de314a3aacfcc288 100644
+index 195652ff4f0039612fc1541fbaf69a73c98fe7c1..b7edd8dd68a392f4f89752571bb52eafdbc3f659 100644
 --- a/codex-rs/tui/src/app/history_ui_tests.rs
 +++ b/codex-rs/tui/src/app/history_ui_tests.rs
 @@ -1,38 +1,14 @@
@@ -489,10 +489,10 @@ index 46bbd9eb47775a77312379cbfaade63eaa306460..da456c16ea3831693eb40560de314a3a
  async fn viewed_image_links_follow_workspace_locality() -> Result<()> {
      let dir = tempfile::tempdir()?;
 diff --git a/codex-rs/tui/src/app/owned_transcript_tests.rs b/codex-rs/tui/src/app/owned_transcript_tests.rs
-index c9c51c96ab43157f9f0e00b6798e8b661b747fb4..432bc023e11403f782c40bcfca874223248d5666 100644
+index 68394ba95d251b65f1c2519d57b097b6d301e5cf..3f0a4ba8072436df331a86c16fd568cb2d2c9d15 100644
 --- a/codex-rs/tui/src/app/owned_transcript_tests.rs
 +++ b/codex-rs/tui/src/app/owned_transcript_tests.rs
-@@ -840,7 +840,7 @@ async fn owned_transcript_keeps_text_out_of_the_pet_columns() -> Result<()> {
+@@ -905,7 +905,7 @@ async fn owned_transcript_keeps_text_out_of_the_pet_columns() -> Result<()> {
  
  #[tokio::test]
  async fn owned_details_escape_interrupts_work_without_starting_backtrack() -> Result<()> {
@@ -501,7 +501,7 @@ index c9c51c96ab43157f9f0e00b6798e8b661b747fb4..432bc023e11403f782c40bcfca874223
      let thread_id = ThreadId::new();
      attach_thread(&mut app, thread_id);
      app.transcript_cells = vec![user_cell("historical prompt")];
-@@ -867,14 +867,19 @@ async fn owned_details_escape_interrupts_work_without_starting_backtrack() -> Re
+@@ -932,14 +932,19 @@ async fn owned_details_escape_interrupts_work_without_starting_backtrack() -> Re
          }),
          /*replay_kind*/ None,
      );
@@ -529,7 +529,7 @@ index c9c51c96ab43157f9f0e00b6798e8b661b747fb4..432bc023e11403f782c40bcfca874223
          .count();
      assert_eq!(
          (
-@@ -885,6 +890,11 @@ async fn owned_details_escape_interrupts_work_without_starting_backtrack() -> Re
+@@ -950,6 +955,11 @@ async fn owned_details_escape_interrupts_work_without_starting_backtrack() -> Re
          ),
          (1, false, true, "draft survives interrupt".to_string()),
      );
@@ -541,7 +541,7 @@ index c9c51c96ab43157f9f0e00b6798e8b661b747fb4..432bc023e11403f782c40bcfca874223
      tui.set_owned_screen(/*owned*/ false)?;
      app_server.shutdown().await?;
      Ok(())
-@@ -921,6 +931,7 @@ async fn owned_backtrack_keys_edit_the_selected_prompt_and_restore_compact_view(
+@@ -986,6 +996,7 @@ async fn owned_backtrack_keys_edit_the_selected_prompt_and_restore_compact_view(
              thread_id,
              selected_cell,
              prompt,
@@ -549,7 +549,7 @@ index c9c51c96ab43157f9f0e00b6798e8b661b747fb4..432bc023e11403f782c40bcfca874223
          } => Some((
              thread_id,
              Arc::ptr_eq(&selected_cell, &app.transcript_cells[1]),
-@@ -1112,7 +1123,8 @@ async fn owned_search_and_selection_consume_input_before_composer_and_backtrack(
+@@ -1177,7 +1188,8 @@ async fn owned_search_and_selection_consume_input_before_composer_and_backtrack(
      assert!(app.handle_owned_transcript_event(&mut tui, &mut app_server, &escape)?);
      assert!(app.transcript_view.is_following());
      assert!(!app.backtrack.overlay_preview_active);
@@ -559,7 +559,7 @@ index c9c51c96ab43157f9f0e00b6798e8b661b747fb4..432bc023e11403f782c40bcfca874223
      assert!(!app.backtrack.overlay_preview_active);
      assert_eq!(
          app.chat_widget.composer_text_with_pending(),
-@@ -1479,12 +1491,19 @@ async fn offline_backtrack_keeps_the_preview_and_draft_without_reverting() -> Re
+@@ -1578,12 +1590,19 @@ async fn offline_backtrack_keeps_the_preview_and_draft_without_reverting() -> Re
          let mut tui = crate::tui::test_support::make_test_tui()?;
          tui.set_owned_screen(owned)?;
          app.open_transcript_overlay(&mut tui);
@@ -585,7 +585,7 @@ index c9c51c96ab43157f9f0e00b6798e8b661b747fb4..432bc023e11403f782c40bcfca874223
          app.chat_widget
              .apply_external_edit("offline draft".to_string());
          app.reconnect.offline = true;
-@@ -1693,10 +1712,19 @@ async fn double_escape_browses_prompts_without_reverting_and_explains_editing()
+@@ -1792,10 +1811,19 @@ async fn double_escape_browses_prompts_without_reverting_and_explains_editing()
      tui.set_owned_screen(/*owned*/ true)?;
      let size = Size::new(/*width*/ 80, /*height*/ 16);
      app.render_owned_transcript(&mut tui, size)?;
@@ -606,10 +606,10 @@ index c9c51c96ab43157f9f0e00b6798e8b661b747fb4..432bc023e11403f782c40bcfca874223
      assert_eq!(app.backtrack.nth_user_message, 2);
      for key in [
 diff --git a/codex-rs/tui/src/app/session_lifecycle.rs b/codex-rs/tui/src/app/session_lifecycle.rs
-index f3c97095804cb76400e8f5672816eeb208440321..ab4678eba30cbb0e6a88736c44143ccc766a3a16 100644
+index 9d09827b3c68c9a5bd29c92fe6272e2d5dcf631e..ddc4cbbc37e23eea01bdb18be7632918ae081324 100644
 --- a/codex-rs/tui/src/app/session_lifecycle.rs
 +++ b/codex-rs/tui/src/app/session_lifecycle.rs
-@@ -1795,6 +1795,11 @@ impl App {
+@@ -1875,6 +1875,11 @@ impl App {
                      .start_fresh();
              }
          }
@@ -644,10 +644,10 @@ index 8e34f8e8a64508e0ac897e8a6eab8bea1b429015..00000000000000000000000000000000
 ----
 -• Opened this session in the Desktop app.
 diff --git a/codex-rs/tui/src/app/tests.rs b/codex-rs/tui/src/app/tests.rs
-index a472ff4e1a78cd5be266b61a9e20bebfa3081ed9..6471dfab40914c3d988a8af76a629fb7a2119001 100644
+index 84c5b7f32f95c40ce47d2274c592fd5e3705bdf9..9dfc0bba92ed3c244777aec2d0380d5091d7a981 100644
 --- a/codex-rs/tui/src/app/tests.rs
 +++ b/codex-rs/tui/src/app/tests.rs
-@@ -9125,7 +9125,7 @@ async fn ctrl_l_preserves_the_transcript_and_draft_after_clearing_the_screen() -
+@@ -9056,7 +9056,7 @@ async fn ctrl_l_preserves_the_transcript_and_draft_after_clearing_the_screen() -
      let compact = transcript_composer::buffer_text(
          crate::custom_terminal::test_support::last_rendered_buffer(&tui.terminal),
      );
@@ -656,7 +656,7 @@ index a472ff4e1a78cd5be266b61a9e20bebfa3081ed9..6471dfab40914c3d988a8af76a629fb7
      assert!(compact.contains("New exchange"));
      assert!(!compact.contains("Earlier exchange"));
      let ctrl_t = KeyEvent::new(KeyCode::Char('t'), KeyModifiers::CONTROL);
-@@ -9264,7 +9264,6 @@ async fn make_test_app() -> Box<App> {
+@@ -9194,7 +9194,6 @@ async fn make_test_app() -> Box<App> {
          daemon_cli_executable: None,
          pending_update_action: None,
          daemon_restart: None,
@@ -664,7 +664,7 @@ index a472ff4e1a78cd5be266b61a9e20bebfa3081ed9..6471dfab40914c3d988a8af76a629fb7
          pending_shutdown_exit_thread_id: None,
          windows_sandbox: WindowsSandboxState::default(),
          thread_event_channels: HashMap::new(),
-@@ -9411,7 +9410,6 @@ pub(super) async fn make_test_app_with_channels() -> (
+@@ -9340,7 +9339,6 @@ pub(super) async fn make_test_app_with_channels() -> (
              daemon_cli_executable: None,
              pending_update_action: None,
              daemon_restart: None,
@@ -672,7 +672,7 @@ index a472ff4e1a78cd5be266b61a9e20bebfa3081ed9..6471dfab40914c3d988a8af76a629fb7
              pending_shutdown_exit_thread_id: None,
              windows_sandbox: WindowsSandboxState::default(),
              thread_event_channels: HashMap::new(),
-@@ -11079,13 +11077,9 @@ async fn backtrack_selection_preserves_selected_prompt_and_requests_branch() {
+@@ -11002,13 +11000,9 @@ async fn backtrack_selection_preserves_selected_prompt_and_requests_branch() {
              rollout_path: Some(PathBuf::new()),
          });
  
@@ -689,7 +689,7 @@ index a472ff4e1a78cd5be266b61a9e20bebfa3081ed9..6471dfab40914c3d988a8af76a629fb7
      let expected = BacktrackSelection {
          thread_id: base_id,
          nth_user_message: 1,
-@@ -11112,6 +11106,7 @@ async fn backtrack_selection_preserves_selected_prompt_and_requests_branch() {
+@@ -11035,6 +11029,7 @@ async fn backtrack_selection_preserves_selected_prompt_and_requests_branch() {
              thread_id,
              selected_cell,
              prompt,
@@ -697,7 +697,7 @@ index a472ff4e1a78cd5be266b61a9e20bebfa3081ed9..6471dfab40914c3d988a8af76a629fb7
          } if thread_id == expected.thread_id
              && Arc::ptr_eq(&selected_cell, &app.transcript_cells[nth_user_position(&app.transcript_cells, expected.nth_user_message).unwrap()])
              && prompt == expected.prompt
-@@ -11149,6 +11144,573 @@ async fn backtrack_branch_failure_restores_selected_prompt_snapshot() {
+@@ -11072,6 +11067,573 @@ async fn backtrack_branch_failure_restores_selected_prompt_snapshot() {
      );
  }
  
@@ -1271,7 +1271,7 @@ index a472ff4e1a78cd5be266b61a9e20bebfa3081ed9..6471dfab40914c3d988a8af76a629fb7
  #[tokio::test]
  async fn remote_resume_current_cwd_rejection_snapshot() -> Result<()> {
      let (mut app, mut app_event_rx, _op_rx) = make_test_app_with_channels().await;
-@@ -11992,6 +12554,7 @@ async fn prompt_edit_reverts_earlier_and_first_visible_prompts_in_place_scenario
+@@ -11936,6 +12498,7 @@ async fn prompt_edit_reverts_earlier_and_first_visible_prompts_in_place_scenario
                          [nth_user_position(&app.transcript_cells, /*nth*/ 1).unwrap()],
                  ),
                  prompt: remote_prompt,
@@ -1279,7 +1279,7 @@ index a472ff4e1a78cd5be266b61a9e20bebfa3081ed9..6471dfab40914c3d988a8af76a629fb7
              },
          ))
          .await?;
-@@ -12011,6 +12574,7 @@ async fn prompt_edit_reverts_earlier_and_first_visible_prompts_in_place_scenario
+@@ -11955,6 +12518,7 @@ async fn prompt_edit_reverts_earlier_and_first_visible_prompts_in_place_scenario
              &app.transcript_cells[nth_user_position(&app.transcript_cells, /*nth*/ 1).unwrap()],
          ),
          prompt: prompt.clone(),
@@ -1287,7 +1287,7 @@ index a472ff4e1a78cd5be266b61a9e20bebfa3081ed9..6471dfab40914c3d988a8af76a629fb7
      };
      // A queued page shifts both identical prompts before confirmation is dispatched.
      let cursor = app_server
-@@ -12136,6 +12700,7 @@ async fn prompt_edit_reverts_earlier_and_first_visible_prompts_in_place_scenario
+@@ -12080,6 +12644,7 @@ async fn prompt_edit_reverts_earlier_and_first_visible_prompts_in_place_scenario
                  &app.transcript_cells[nth_user_position(&app.transcript_cells, /*nth*/ 0).unwrap()],
              ),
              prompt: "retained prompt".into(),
@@ -1295,7 +1295,7 @@ index a472ff4e1a78cd5be266b61a9e20bebfa3081ed9..6471dfab40914c3d988a8af76a629fb7
          },
      ))
      .await?;
-@@ -12559,7 +13124,6 @@ async fn interrupt_without_active_turn_is_treated_as_handled() {
+@@ -12504,7 +13069,6 @@ async fn interrupt_without_active_turn_is_treated_as_handled() {
          app.enqueue_primary_thread_session(started.session, started.turns)
              .await
              .expect("primary thread should be registered");
@@ -1303,7 +1303,7 @@ index a472ff4e1a78cd5be266b61a9e20bebfa3081ed9..6471dfab40914c3d988a8af76a629fb7
          let op = AppCommand::interrupt();
  
          let handled = Box::pin(app.try_submit_active_thread_op_via_app_server(
-@@ -12571,7 +13135,6 @@ async fn interrupt_without_active_turn_is_treated_as_handled() {
+@@ -12516,7 +13080,6 @@ async fn interrupt_without_active_turn_is_treated_as_handled() {
          .expect("interrupt submission should not fail");
  
          assert_eq!(handled, true);
@@ -1311,7 +1311,7 @@ index a472ff4e1a78cd5be266b61a9e20bebfa3081ed9..6471dfab40914c3d988a8af76a629fb7
      })
      .await;
  }
-@@ -13276,9 +13839,6 @@ async fn clear_only_ui_reset_preserves_chat_session_state() {
+@@ -13235,9 +13798,6 @@ async fn clear_only_ui_reset_preserves_chat_session_state() {
      ));
      app.deferred_history_lines = vec![Line::from("stale buffered line").into()];
      app.has_emitted_history_lines = true;
@@ -1321,7 +1321,7 @@ index a472ff4e1a78cd5be266b61a9e20bebfa3081ed9..6471dfab40914c3d988a8af76a629fb7
      app.backtrack_render_pending = true;
  
      app.reset_app_ui_state_after_clear();
-@@ -13287,8 +13847,6 @@ async fn clear_only_ui_reset_preserves_chat_session_state() {
+@@ -13246,8 +13806,6 @@ async fn clear_only_ui_reset_preserves_chat_session_state() {
      assert!(app.transcript_cells.is_empty());
      assert!(app.deferred_history_lines.is_empty());
      assert!(!app.has_emitted_history_lines);
@@ -1330,7 +1330,7 @@ index a472ff4e1a78cd5be266b61a9e20bebfa3081ed9..6471dfab40914c3d988a8af76a629fb7
      assert!(!app.backtrack_render_pending);
      assert_eq!(app.chat_widget.thread_id(), Some(thread_id));
      assert_eq!(app.chat_widget.composer_text_with_pending(), "draft prompt");
-@@ -13323,15 +13881,17 @@ async fn clear_only_ui_reset_allows_active_skill_warning_to_render_again() {
+@@ -13282,15 +13840,17 @@ async fn clear_only_ui_reset_allows_active_skill_warning_to_render_again() {
  }
  
  #[tokio::test]
@@ -1351,7 +1351,7 @@ index a472ff4e1a78cd5be266b61a9e20bebfa3081ed9..6471dfab40914c3d988a8af76a629fb7
  
      app.chat_widget
          .handle_key_event(crossterm::event::KeyEvent::new(
-@@ -13339,25 +13899,24 @@ async fn backtrack_esc_does_not_steal_empty_vim_insert_escape() {
+@@ -13298,25 +13858,24 @@ async fn backtrack_esc_does_not_steal_empty_vim_insert_escape() {
              KeyModifiers::NONE,
          ));
      assert!(app.chat_widget.should_handle_vim_insert_escape(esc));
@@ -1382,7 +1382,7 @@ index a472ff4e1a78cd5be266b61a9e20bebfa3081ed9..6471dfab40914c3d988a8af76a629fb7
  
      app.chat_widget.toggle_vim_mode_and_notify();
      app.chat_widget
-@@ -13367,33 +13926,10 @@ async fn side_conversations_reject_backtrack_esc_without_stealing_vim_insert_esc
+@@ -13326,33 +13885,10 @@ async fn side_conversations_reject_backtrack_esc_without_stealing_vim_insert_esc
          ));
  
      assert!(app.chat_widget.should_handle_vim_insert_escape(esc));
@@ -1419,7 +1419,7 @@ index a472ff4e1a78cd5be266b61a9e20bebfa3081ed9..6471dfab40914c3d988a8af76a629fb7
      Box::pin(crate::start_embedded_app_server_for_picker(&app.config)).await
  }
 diff --git a/codex-rs/tui/src/app/tests/turn_submission.rs b/codex-rs/tui/src/app/tests/turn_submission.rs
-index 6900b5541dbbd0e1bfb9bd65aedf151cd8883165..18483a9633cadffad7838bc542821da90c3d8f8e 100644
+index cc7e0d0ca73cddc3f8644d5a8e1caec312d7b20b..b1c6bbcc3758356071b772030a77067838f69236 100644
 --- a/codex-rs/tui/src/app/tests/turn_submission.rs
 +++ b/codex-rs/tui/src/app/tests/turn_submission.rs
 @@ -174,6 +174,9 @@ async fn turn_start_failure_is_shown_without_exiting() -> Result<()> {
@@ -1433,10 +1433,10 @@ index 6900b5541dbbd0e1bfb9bd65aedf151cd8883165..18483a9633cadffad7838bc542821da9
      app_server.side_chat_fork_names.insert(thread_id, None);
      app.active_thread_id = Some(thread_id);
 diff --git a/codex-rs/tui/src/app_backtrack.rs b/codex-rs/tui/src/app_backtrack.rs
-index 29fee993a833158560b5235c85ff35cab34921d5..c21015b2ad24f7d7f6daa41e55959107043c2c0f 100644
+index 3d47220c37db6aeb83d29b71e0245db7bf1403b5..5b9f8a4c752eec0004afe5a57dd870fb369e3f35 100644
 --- a/codex-rs/tui/src/app_backtrack.rs
 +++ b/codex-rs/tui/src/app_backtrack.rs
-@@ -59,7 +59,17 @@ const NO_PREVIOUS_MESSAGE_TO_EDIT: &str = "No previous message to edit.";
+@@ -57,7 +57,17 @@ const NO_PREVIOUS_MESSAGE_TO_EDIT: &str = "No previous message to edit.";
  pub(crate) const SIDE_EDIT_PREVIOUS_UNAVAILABLE_MESSAGE: &str =
      "Editing previous prompts is unavailable in side conversations.";
  
@@ -1454,7 +1454,7 @@ index 29fee993a833158560b5235c85ff35cab34921d5..c21015b2ad24f7d7f6daa41e55959107
 +/// Aggregates all backtrack/rewind transcript-selection state used by the App.
  #[derive(Default)]
  pub(crate) struct BacktrackState {
-     /// True when Esc has primed backtrack mode in the main view.
+     /// Hold terminal input between confirming a prompt edit and dispatching its revert.
 @@ -79,6 +89,8 @@ pub(crate) struct BacktrackState {
      pub(crate) select_exit_key: Option<crate::key_hint::KeyBinding>,
      /// Preserve the initiating key while a select-and-follow copy is pending.
@@ -1513,7 +1513,7 @@ index 29fee993a833158560b5235c85ff35cab34921d5..c21015b2ad24f7d7f6daa41e55959107
          if self.chat_widget.side_conversation_active() {
              self.reset_backtrack_state();
              self.chat_widget
-@@ -176,6 +223,7 @@ impl App {
+@@ -177,6 +224,7 @@ impl App {
                  thread_id: selection.thread_id,
                  selected_cell: Arc::clone(&self.transcript_cells[index]),
                  prompt: selection.prompt,
@@ -1644,8 +1644,8 @@ index 29fee993a833158560b5235c85ff35cab34921d5..c21015b2ad24f7d7f6daa41e55959107
 +    }
  }
  
- /// Find the persisted turn that contains a selected transcript prompt.
-@@ -734,6 +829,20 @@ pub(crate) fn nth_user_position(
+ /// Keep a boundary for each paged turn, including metadata-only gaps.
+@@ -765,6 +860,20 @@ pub(crate) fn nth_user_position(
          .find_map(|(i, idx)| (i == nth).then_some(idx))
  }
  
@@ -1667,11 +1667,11 @@ index 29fee993a833158560b5235c85ff35cab34921d5..c21015b2ad24f7d7f6daa41e55959107
      cells: &[Arc<dyn crate::history_cell::HistoryCell>],
  ) -> impl Iterator<Item = usize> + '_ {
 diff --git a/codex-rs/tui/src/app_event.rs b/codex-rs/tui/src/app_event.rs
-index e49a439619cd95732ebb72b78009ce1f22c8ab0f..cdfd7ca043f34ccf3d8c9f10df70dbba3d76c073 100644
+index cdda739e94566531badc8d6c823352996e47479a..e660a8635b807ba5b8fc373bcf6ceed2df991c65 100644
 --- a/codex-rs/tui/src/app_event.rs
 +++ b/codex-rs/tui/src/app_event.rs
-@@ -263,6 +263,17 @@ pub(crate) enum TranscriptExportDestination {
-     File(PathBuf),
+@@ -264,6 +264,17 @@ pub(crate) enum TranscriptExportDestination {
+     ReplaceFile(crate::app::ExportConflict),
  }
  
 +/// A pending `/rewind` file-restore request attached to a conversation fork.
@@ -1688,7 +1688,7 @@ index e49a439619cd95732ebb72b78009ce1f22c8ab0f..cdfd7ca043f34ccf3d8c9f10df70dbba
  /// Deliver a generated title to its originating automatic rename or editable prompt.
  #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
  pub(crate) enum ThreadTitleDestination {
-@@ -367,15 +378,6 @@ pub(crate) enum AppEvent {
+@@ -369,15 +380,6 @@ pub(crate) enum AppEvent {
          notice: crate::security_setup::Notice,
      },
      OpenDaemonMenu,
@@ -1704,7 +1704,7 @@ index e49a439619cd95732ebb72b78009ce1f22c8ab0f..cdfd7ca043f34ccf3d8c9f10df70dbba
      ConfirmDaemonRestart,
      RunDaemonRestart,
      ConfirmDaemonUpdate(crate::update_action::DaemonUpdateSource),
-@@ -875,10 +877,46 @@ pub(crate) enum AppEvent {
+@@ -897,10 +899,46 @@ pub(crate) enum AppEvent {
      },
  
      /// Revert before a selected prompt, retaining its identity across queued history pages.
@@ -1751,7 +1751,7 @@ index e49a439619cd95732ebb72b78009ce1f22c8ab0f..cdfd7ca043f34ccf3d8c9f10df70dbba
      },
      FinishPromptRevert {
          thread_id: ThreadId,
-@@ -1104,11 +1142,6 @@ pub(crate) enum AppEvent {
+@@ -1142,11 +1180,6 @@ pub(crate) enum AppEvent {
          url: String,
      },
  
@@ -1764,10 +1764,10 @@ index e49a439619cd95732ebb72b78009ce1f22c8ab0f..cdfd7ca043f34ccf3d8c9f10df70dbba
      PetSelected {
          pet_id: String,
 diff --git a/codex-rs/tui/src/chatwidget.rs b/codex-rs/tui/src/chatwidget.rs
-index bbc8ca19fdc8b36d0c79e813a1bf0d0e9afdd5a7..a2398ca5fbfb5271c8f23d87e4c9e14d16d05cbd 100644
+index 25c1c5092e48624b3da2cb47ccd9fabf34e87277..d5e8b7604f89995c7571092e646d79ef067423fc 100644
 --- a/codex-rs/tui/src/chatwidget.rs
 +++ b/codex-rs/tui/src/chatwidget.rs
-@@ -747,6 +747,9 @@ pub(crate) struct ChatWidget {
+@@ -756,6 +756,9 @@ pub(crate) struct ChatWidget {
      /// We require the second press to match this key so `Ctrl+C` followed by
      /// `Ctrl+D` (or vice versa) doesn't quit accidentally.
      quit_shortcut_key: Option<KeyBinding>,
@@ -1777,7 +1777,7 @@ index bbc8ca19fdc8b36d0c79e813a1bf0d0e9afdd5a7..a2398ca5fbfb5271c8f23d87e4c9e14d
      // Runtime metrics accumulated across delta snapshots for the active turn.
      turn_runtime_metrics: RuntimeMetricsSummary,
      last_rendered_width: std::cell::Cell<Option<u16>>,
-@@ -1816,9 +1819,18 @@ impl ChatWidget {
+@@ -1822,9 +1825,18 @@ impl ChatWidget {
          self.bottom_pane.composer_is_vim_enabled()
      }
  
@@ -1797,7 +1797,7 @@ index bbc8ca19fdc8b36d0c79e813a1bf0d0e9afdd5a7..a2398ca5fbfb5271c8f23d87e4c9e14d
      }
  
      pub(crate) fn toggle_vim_mode_and_notify(&mut self) {
-@@ -1873,14 +1885,6 @@ impl ChatWidget {
+@@ -1879,14 +1891,6 @@ impl ChatWidget {
          self.bottom_pane.has_active_modal()
      }
  
@@ -1813,13 +1813,13 @@ index bbc8ca19fdc8b36d0c79e813a1bf0d0e9afdd5a7..a2398ca5fbfb5271c8f23d87e4c9e14d
          self.submit_op(AppCommand::list_skills(
              self.session_cwd().clone(),
 diff --git a/codex-rs/tui/src/chatwidget/input_queue.rs b/codex-rs/tui/src/chatwidget/input_queue.rs
-index 68ceb8c1f0c0d5c645eac27716540b44d7653cd2..58fc449285fbd027331425611c996e587b30eed7 100644
+index 4be82b889cb2fc7ed55c519848d14968d8d62d39..8ac126165a5028b580f6a4b7bb3a568c20506b60 100644
 --- a/codex-rs/tui/src/chatwidget/input_queue.rs
 +++ b/codex-rs/tui/src/chatwidget/input_queue.rs
-@@ -57,6 +57,12 @@ pub(super) struct InputQueueState {
-     pub(super) rate_limit_recovery_pending: bool,
+@@ -58,6 +58,12 @@ pub(super) struct InputQueueState {
      /// Pause for user recovery (for example an image or permission failure), independent of delivery.
      pub(super) recovered_queue: bool,
+     pub(super) recovered_answers: bool,
 +    /// Set when a `/rewind` workspace capture could not finish within its bound.
 +    ///
 +    /// A workspace that large is not walked again: the wait is bounded, but
@@ -1829,7 +1829,7 @@ index 68ceb8c1f0c0d5c645eac27716540b44d7653cd2..58fc449285fbd027331425611c996e58
  }
  
  impl InputQueueState {
-@@ -98,6 +104,7 @@ impl InputQueueState {
+@@ -100,6 +106,7 @@ impl InputQueueState {
          self.pending_steers.clear();
          self.submit_pending_steers_after_interrupt = false;
          self.rate_limit_recovery_pending = false;
@@ -1837,7 +1837,7 @@ index 68ceb8c1f0c0d5c645eac27716540b44d7653cd2..58fc449285fbd027331425611c996e58
      }
  
      pub(super) fn preview(&self) -> PendingInputPreview {
-@@ -185,6 +192,7 @@ mod tests {
+@@ -187,6 +194,7 @@ mod tests {
              .push_back(UserMessage::from("rejected"));
          state.user_turn_pending_start = true;
          state.submit_pending_steers_after_interrupt = true;
@@ -1845,7 +1845,7 @@ index 68ceb8c1f0c0d5c645eac27716540b44d7653cd2..58fc449285fbd027331425611c996e58
  
          state.clear();
  
-@@ -195,5 +203,6 @@ mod tests {
+@@ -197,5 +205,6 @@ mod tests {
          assert!(state.rejected_steer_history_records.is_empty());
          assert!(state.pending_steers.is_empty());
          assert!(!state.submit_pending_steers_after_interrupt);
@@ -1853,7 +1853,7 @@ index 68ceb8c1f0c0d5c645eac27716540b44d7653cd2..58fc449285fbd027331425611c996e58
      }
  }
 diff --git a/codex-rs/tui/src/chatwidget/input_submission.rs b/codex-rs/tui/src/chatwidget/input_submission.rs
-index 0a34081f74f5ffa352a3c6011d36a1587d18acb8..a43b3ae370310517d20d1691f7247181b2b9a24e 100644
+index 6cac15396896c245e1b5004ee002bd739b88d918..b638cb8515d06b334add37bb6545f8ab745079ef 100644
 --- a/codex-rs/tui/src/chatwidget/input_submission.rs
 +++ b/codex-rs/tui/src/chatwidget/input_submission.rs
 @@ -1,9 +1,24 @@
@@ -2017,10 +2017,10 @@ index 0a34081f74f5ffa352a3c6011d36a1587d18acb8..a43b3ae370310517d20d1691f7247181
 +    }
  }
 diff --git a/codex-rs/tui/src/chatwidget/slash_dispatch.rs b/codex-rs/tui/src/chatwidget/slash_dispatch.rs
-index b4fd5e22324c63333f2d175a07bea01be5dabf3d..a2d8de1df7f73569b1ac730b9b2d10e800da50f3 100644
+index 0f4d135e26cd708b3df5210a62238effba97172b..f6ef39d308920c8cab90879dc3e510a9bad66396 100644
 --- a/codex-rs/tui/src/chatwidget/slash_dispatch.rs
 +++ b/codex-rs/tui/src/chatwidget/slash_dispatch.rs
-@@ -318,15 +318,8 @@ impl ChatWidget {
+@@ -378,15 +378,8 @@ impl ChatWidget {
              SlashCommand::Worktree => {
                  self.show_managed_worktree_picker();
              }
@@ -2038,7 +2038,7 @@ index b4fd5e22324c63333f2d175a07bea01be5dabf3d..a2d8de1df7f73569b1ac730b9b2d10e8
              }
              SlashCommand::Init => {
                  const INIT_PROMPT: &str = include_str!("../../assets/prompt_for_init_command.md");
-@@ -537,9 +530,6 @@ impl ChatWidget {
+@@ -578,9 +571,6 @@ impl ChatWidget {
                  self.add_hooks_output();
              }
              SlashCommand::Daemon => self.app_event_tx.send(AppEvent::OpenDaemonMenu),
@@ -2047,10 +2047,10 @@ index b4fd5e22324c63333f2d175a07bea01be5dabf3d..a2d8de1df7f73569b1ac730b9b2d10e8
 -            )),
              SlashCommand::Warnings => self.app_event_tx.send(AppEvent::OpenWarnings),
              SlashCommand::Status => {
-                 if self.should_prefetch_rate_limits() {
-@@ -808,9 +798,6 @@ impl ChatWidget {
-             return;
+                 let quota_request = self.should_prefetch_rate_limits().then(uuid::Uuid::new_v4);
+@@ -841,9 +831,6 @@ impl ChatWidget {
          }
+         self.picker_usage_mut().record_command(cmd.command());
          match cmd {
 -            SlashCommand::Rc => self.add_error_message(
 -                "Open /rc and choose Disable to turn off remote control.".into(),
@@ -2058,7 +2058,7 @@ index b4fd5e22324c63333f2d175a07bea01be5dabf3d..a2d8de1df7f73569b1ac730b9b2d10e8
              SlashCommand::Model if !trimmed.is_empty() => {
                  self.handle_model_command_args(trimmed);
                  self.app_event_tx.send(AppEvent::SettingsSelectionClosed);
-@@ -1332,7 +1319,6 @@ impl ChatWidget {
+@@ -1363,7 +1350,6 @@ impl ChatWidget {
              SlashCommand::Ide
              | SlashCommand::Status
              | SlashCommand::Daemon
@@ -2066,7 +2066,7 @@ index b4fd5e22324c63333f2d175a07bea01be5dabf3d..a2d8de1df7f73569b1ac730b9b2d10e8
              | SlashCommand::Pwd
              | SlashCommand::Usage
              | SlashCommand::DebugConfig
-@@ -1349,7 +1335,6 @@ impl ChatWidget {
+@@ -1380,7 +1366,6 @@ impl ChatWidget {
              | SlashCommand::Vim
              | SlashCommand::Daybreak
              | SlashCommand::Diff
@@ -2074,7 +2074,7 @@ index b4fd5e22324c63333f2d175a07bea01be5dabf3d..a2d8de1df7f73569b1ac730b9b2d10e8
              | SlashCommand::Rename
              | SlashCommand::Voice
              | SlashCommand::Recap
-@@ -1374,6 +1359,7 @@ impl ChatWidget {
+@@ -1405,6 +1390,7 @@ impl ChatWidget {
              | SlashCommand::Clear
              | SlashCommand::Resume
              | SlashCommand::Fork
@@ -2104,10 +2104,10 @@ index 0000000000000000000000000000000000000000..d5da994d33ec97b7a59c16515837f671
 +
 +  enter select · esc back
 diff --git a/codex-rs/tui/src/chatwidget/tests/app_server.rs b/codex-rs/tui/src/chatwidget/tests/app_server.rs
-index ef630411bb97d999eefdd32930f8e1e7819dcbc6..3c7019f96f5cc11daa995ee9e54cb1afaf73b936 100644
+index 04a240972484f6058417940d3ba2acac4a0968d2..58a3b292c6b86205daefb0cb9c4732c9e3befa63 100644
 --- a/codex-rs/tui/src/chatwidget/tests/app_server.rs
 +++ b/codex-rs/tui/src/chatwidget/tests/app_server.rs
-@@ -955,6 +955,9 @@ async fn live_app_server_user_message_item_completed_does_not_duplicate_rendered
+@@ -1067,6 +1067,9 @@ async fn live_app_server_user_message_item_completed_does_not_duplicate_rendered
      let (mut chat, mut rx, mut op_rx) = make_chatwidget_manual(/*model_override*/ None).await;
      chat.thread_id = Some(ThreadId::new());
  
@@ -2118,10 +2118,10 @@ index ef630411bb97d999eefdd32930f8e1e7819dcbc6..3c7019f96f5cc11daa995ee9e54cb1af
          .set_composer_text("Hi, are you there?".to_string(), Vec::new(), Vec::new());
      chat.handle_key_event(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE));
 diff --git a/codex-rs/tui/src/chatwidget/tests/composer_submission.rs b/codex-rs/tui/src/chatwidget/tests/composer_submission.rs
-index 7efdd8b90efc9131db8e2abcf3b27f5ef2fa5a2f..8b7ffb1393fc7da28ad8e930ccb88c85ee86cbc3 100644
+index 873ed1816850c64d9bc94e05c73846897b44b062..bbb49fe64a4feda74823cb66ffbe738beb3dcb32 100644
 --- a/codex-rs/tui/src/chatwidget/tests/composer_submission.rs
 +++ b/codex-rs/tui/src/chatwidget/tests/composer_submission.rs
-@@ -2042,7 +2042,7 @@ fn interrupted_history(
+@@ -2116,7 +2116,7 @@ fn interrupted_history(
  }
  
  #[tokio::test]
@@ -2130,7 +2130,7 @@ index 7efdd8b90efc9131db8e2abcf3b27f5ef2fa5a2f..8b7ffb1393fc7da28ad8e930ccb88c85
      let (mut chat, mut rx, mut op_rx) = make_chatwidget_manual(/*model_override*/ None).await;
      let prompt = "revise this prompt";
      chat.thread_id = Some(ThreadId::new());
-@@ -2051,22 +2051,20 @@ async fn output_free_esc_interrupt_keeps_prompt_and_opens_blank_composer() {
+@@ -2125,22 +2125,20 @@ async fn output_free_esc_interrupt_keeps_prompt_and_opens_blank_composer() {
      handle_turn_started(&mut chat, "turn-1");
      chat.bottom_pane.ensure_status_indicator();
  
@@ -2165,7 +2165,7 @@ index 7efdd8b90efc9131db8e2abcf3b27f5ef2fa5a2f..8b7ffb1393fc7da28ad8e930ccb88c85
          }
      }
  
-@@ -2082,6 +2080,9 @@ async fn output_free_ctrl_c_interrupt_keeps_prompt_and_opens_blank_composer() {
+@@ -2156,6 +2154,9 @@ async fn output_free_ctrl_c_interrupt_keeps_prompt_and_opens_blank_composer() {
      let (mut chat, mut rx, mut op_rx) = make_chatwidget_manual(/*model_override*/ None).await;
      let prompt = "revise this prompt";
      chat.thread_id = Some(ThreadId::new());
@@ -2175,7 +2175,7 @@ index 7efdd8b90efc9131db8e2abcf3b27f5ef2fa5a2f..8b7ffb1393fc7da28ad8e930ccb88c85
      chat.submit_user_message(UserMessage::from(prompt));
      assert_matches!(next_submit_op(&mut op_rx), Op::UserTurn { .. });
      handle_turn_started(&mut chat, "turn-1");
-@@ -2123,7 +2124,9 @@ async fn pending_steer_esc_does_not_steal_vim_insert_escape() {
+@@ -2197,7 +2198,9 @@ async fn pending_steer_esc_does_not_steal_vim_insert_escape() {
      assert!(!chat.input_queue.submit_pending_steers_after_interrupt);
      assert!(op_rx.try_recv().is_err());
  
@@ -2186,7 +2186,7 @@ index 7efdd8b90efc9131db8e2abcf3b27f5ef2fa5a2f..8b7ffb1393fc7da28ad8e930ccb88c85
  
      match op_rx.try_recv() {
          Ok(Op::Interrupt) => {}
-@@ -3225,11 +3228,17 @@ fn image_preparation_keeps_input_responsive_and_preserves_pending_input() {
+@@ -3322,11 +3325,17 @@ fn image_preparation_keeps_input_responsive_and_preserves_pending_input() {
                      assert_eq!(chat.bottom_pane.composer_text(), "describe\nnew draft");
                  } else if scenario == "escape" || scenario == "ctrl_c" {
                      chat.on_task_started();
@@ -2208,7 +2208,7 @@ index 7efdd8b90efc9131db8e2abcf3b27f5ef2fa5a2f..8b7ffb1393fc7da28ad8e930ccb88c85
                      next_interrupt_op(&mut ops);
                      if scenario == "escape" {
                          chat.on_interrupted_turn(TurnAbortReason::Interrupted);
-@@ -3376,3 +3385,44 @@ async fn provider_error_recovers_the_rejected_initial_prompt() {
+@@ -3478,3 +3487,44 @@ async fn provider_error_recovers_the_rejected_initial_prompt() {
      assert!(!chat.input_queue.user_turn_pending_start);
      assert!(operations.try_recv().is_err());
  }
@@ -2254,10 +2254,10 @@ index 7efdd8b90efc9131db8e2abcf3b27f5ef2fa5a2f..8b7ffb1393fc7da28ad8e930ccb88c85
 +    );
 +}
 diff --git a/codex-rs/tui/src/chatwidget/tests/slash_commands.rs b/codex-rs/tui/src/chatwidget/tests/slash_commands.rs
-index fb8b5c2ff1a5b9d62a2872b123e2d42723879545..c03dfe2525bdb5cfc53856841ba188df37113939 100644
+index d2fa5adf3cdd72b60b1c931c25624cf91b28eecd..a93aa80424762ac893113daba456b78c2394b376 100644
 --- a/codex-rs/tui/src/chatwidget/tests/slash_commands.rs
 +++ b/codex-rs/tui/src/chatwidget/tests/slash_commands.rs
-@@ -1274,7 +1274,8 @@ async fn interrupted_merged_message_history_encodes_mentions_once() {
+@@ -1305,7 +1305,8 @@ async fn interrupted_merged_message_history_encodes_mentions_once() {
      let encoded = "use [$figma](app://figma) now";
      assert_eq!(next_add_to_history_event(&mut rx), encoded);
  
@@ -2267,7 +2267,7 @@ index fb8b5c2ff1a5b9d62a2872b123e2d42723879545..c03dfe2525bdb5cfc53856841ba188df
      next_interrupt_op(&mut op_rx);
      chat.on_interrupted_turn(TurnAbortReason::Interrupted);
  
-@@ -2558,17 +2559,6 @@ async fn slash_keymap_debug_can_inspect_app_shortcuts() {
+@@ -2518,17 +2519,6 @@ async fn slash_keymap_debug_can_inspect_app_shortcuts() {
      assert!(op_rx.try_recv().is_err(), "expected no core op to be sent");
  }
  
@@ -2285,7 +2285,7 @@ index fb8b5c2ff1a5b9d62a2872b123e2d42723879545..c03dfe2525bdb5cfc53856841ba188df
  #[tokio::test]
  async fn slash_keymap_invalid_args_show_usage() {
      let (mut chat, mut rx, mut op_rx) = make_chatwidget_manual(/*model_override*/ None).await;
-@@ -3356,32 +3346,11 @@ async fn slash_fork_with_name_requests_named_fork() {
+@@ -3320,32 +3310,11 @@ async fn slash_fork_with_name_requests_named_fork() {
  }
  
  #[tokio::test]
@@ -5375,7 +5375,7 @@ index 0000000000000000000000000000000000000000..80b304ff28c99d7d6ced13f5da73f637
 +    );
 +}
 diff --git a/codex-rs/tui/src/slash_command.rs b/codex-rs/tui/src/slash_command.rs
-index 443f26d8eb13e8bf5c3a2dbb536aa40504ced2f8..e362da2d3c6dee1feef26b21c11aa21915b839ed 100644
+index 239a121e35c60c2674391c7a796ef0f30a3774f0..878c5fe04a165b32676a2bc4175a441deb2adca5 100644
 --- a/codex-rs/tui/src/slash_command.rs
 +++ b/codex-rs/tui/src/slash_command.rs
 @@ -36,7 +36,7 @@ pub enum SlashCommand {
@@ -5421,7 +5421,7 @@ index 443f26d8eb13e8bf5c3a2dbb536aa40504ced2f8..e362da2d3c6dee1feef26b21c11aa219
          )
      }
  
-@@ -215,7 +211,6 @@ impl SlashCommand {
+@@ -216,7 +212,6 @@ impl SlashCommand {
                  | SlashCommand::Mention
                  | SlashCommand::Status
                  | SlashCommand::Daemon
@@ -5429,7 +5429,16 @@ index 443f26d8eb13e8bf5c3a2dbb536aa40504ced2f8..e362da2d3c6dee1feef26b21c11aa219
                  | SlashCommand::Warnings
                  | SlashCommand::Pwd
                  | SlashCommand::Usage
-@@ -242,7 +237,6 @@ impl SlashCommand {
+@@ -235,7 +230,7 @@ impl SlashCommand {
+     pub(crate) fn available_when_disconnected(self) -> bool {
+         matches!(
+             self,
+-            Self::Warnings | Self::Config | Self::Rc | Self::Feedback | Self::Quit | Self::Exit
++            Self::Warnings | Self::Config | Self::Feedback | Self::Quit | Self::Exit
+         )
+     }
+ 
+@@ -251,7 +246,6 @@ impl SlashCommand {
                  | SlashCommand::Quit
                  | SlashCommand::Exit
                  | SlashCommand::Status
@@ -5437,7 +5446,7 @@ index 443f26d8eb13e8bf5c3a2dbb536aa40504ced2f8..e362da2d3c6dee1feef26b21c11aa219
                  | SlashCommand::Warnings
                  | SlashCommand::DebugConfig
                  | SlashCommand::Pwd
-@@ -259,6 +253,7 @@ impl SlashCommand {
+@@ -268,6 +262,7 @@ impl SlashCommand {
              | SlashCommand::Delete
              | SlashCommand::Fork
              | SlashCommand::Worktree
@@ -5445,7 +5454,7 @@ index 443f26d8eb13e8bf5c3a2dbb536aa40504ced2f8..e362da2d3c6dee1feef26b21c11aa219
              | SlashCommand::Init
              | SlashCommand::Compact
              | SlashCommand::Recap
-@@ -292,14 +287,12 @@ impl SlashCommand {
+@@ -301,14 +296,12 @@ impl SlashCommand {
              | SlashCommand::Hooks
              | SlashCommand::Status
              | SlashCommand::Daemon
@@ -5460,7 +5469,7 @@ index 443f26d8eb13e8bf5c3a2dbb536aa40504ced2f8..e362da2d3c6dee1feef26b21c11aa219
              | SlashCommand::Goal
              | SlashCommand::Voice
              | SlashCommand::Mcp
-@@ -324,7 +317,6 @@ impl SlashCommand {
+@@ -333,7 +326,6 @@ impl SlashCommand {
      fn is_visible(self) -> bool {
          match self {
              SlashCommand::Copy => !cfg!(target_os = "android"),
@@ -5468,7 +5477,7 @@ index 443f26d8eb13e8bf5c3a2dbb536aa40504ced2f8..e362da2d3c6dee1feef26b21c11aa219
              SlashCommand::Voice => true,
              SlashCommand::Rollout | SlashCommand::TestApproval => cfg!(debug_assertions),
              _ => true,
-@@ -372,7 +364,6 @@ mod tests {
+@@ -381,7 +373,6 @@ mod tests {
          assert!(SlashCommand::Raw.available_during_task());
          assert!(SlashCommand::Raw.available_in_side_conversation());
          assert!(SlashCommand::Raw.supports_inline_args());

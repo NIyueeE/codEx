@@ -277,6 +277,10 @@ jobs:
         env:
           # Mirrors upstream: SQLite intrinsics miscompile for x64 MSVC.
           LIBSQLITE3_FLAGS: ${{ matrix.platform == 'windows' && 'SQLITE_DISABLE_INTRINSIC' || '' }}
+          # Upstream's release build embeds this key through `option_env!` in
+          # codex-rs/core/src/statsig.rs; an unset repository variable leaves the
+          # build keyless, exactly as before upstream added the step.
+          CODEX_BUNDLED_STATSIG_CLIENT_KEY: ${{ vars.CODEX_STATSIG_CLIENT_KEY }}
         run: |
           cd "${CODE_DIR}"
           # Upstream's build-cargo-package-binaries action exports this so the
@@ -292,6 +296,9 @@ jobs:
         shell: bash
         env:
           LIBSQLITE3_FLAGS: ${{ matrix.platform == 'windows' && 'SQLITE_DISABLE_INTRINSIC' || '' }}
+          # Same key as `Build codex`: the helpers link the same core crate, and
+          # a mismatch would rebuild it keyless on the second step.
+          CODEX_BUNDLED_STATSIG_CLIENT_KEY: ${{ vars.CODEX_STATSIG_CLIENT_KEY }}
         run: |
           cd "${CODE_DIR}"
           target="${{ matrix.target }}"
