@@ -271,18 +271,19 @@ jobs:
           helper_dir="${CARGO_TARGET_DIR}/x86_64-pc-windows-msvc/debug"
           echo "CARGO_BIN_EXE_codex_windows_sandbox_setup=${helper_dir}/codex-windows-sandbox-setup.exe" >> "${GITHUB_ENV}"
           echo "CARGO_BIN_EXE_codex_command_runner=${helper_dir}/codex-command-runner.exe" >> "${GITHUB_ENV}"
-      # The TUI lib suite asserts Linux path, trust, temp-directory, and
-      # snapshot semantics that the hosted image does not reproduce (drive D:
-      # build root, 8.3 temp paths), and upstream runs it on self-hosted
-      # Windows runners. Windows coverage here is the native compile gate in
-      # `check-windows` plus the core suite; the TUI behaviour tests run on
-      # Linux until a matching image exists. AGENTS.md records the gap.
+      # Upstream runs its Windows suites on self-hosted runners that can
+      # elevate for the Windows sandbox and carry the V8-linked code-mode
+      # host. A hosted image can do neither, so this job runs the core suite
+      # minus those families; the TUI lib suite asserts Linux path, trust,
+      # temp-directory, and snapshot semantics and stays on Linux. AGENTS.md
+      # records the gap.
       - name: Run codex-core tests
         shell: bash
         run: |
           set -euo pipefail
           cd "${CODE_DIR}"
-          cargo nextest run -j 2 --no-fail-fast -p codex-core -E 'not test(suite) and not test(code_mode_host)'
+          cargo nextest run -j 2 --no-fail-fast -p codex-core \
+            -E 'not test(suite) and not test(code_mode) and not test(windows_elevated) and not test(windows_sandbox_cli)'
       - name: Check for a clean worktree
         if: always() && !cancelled()
         uses: ./.github/actions/check-clean-worktree

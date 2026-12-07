@@ -213,12 +213,14 @@ job that is not added here, belongs in that upgrade, not in this list.
 - The nextest-archive fan-out (build once, restore the archive in each shard):
   the fork runs its two Linux jobs and one Windows job directly, which is the
   same command set upstream's shards run, without the archive plumbing.
-- Windows TUI tests: the TUI lib suite asserts Linux path, project-trust,
-  temp-directory, and snapshot semantics that the hosted image does not
-  reproduce (drive `D:` build root, 8.3 temp paths), so the Windows job runs
-  the native compile gate in `check-windows` plus the core suite. Upstream
-  runs the same suite on self-hosted Windows runners; restoring it here needs
-  a matching image, not weaker assertions.
+- Windows tests: the TUI lib suite asserts Linux path, project-trust,
+  temp-directory, and snapshot semantics the hosted image does not reproduce
+  (drive `D:` build root, 8.3 temp paths), and the core suite's
+  `windows_elevated`, `windows_sandbox_cli`, and code-mode families need a
+  runner that can elevate and carries the V8 host. Upstream runs both on
+  self-hosted Windows runners, so the fork's Windows job covers the native
+  compile gate plus the rest of the core suite; closing the remainder needs
+  that image, not weaker assertions.
 
 ## Product boundary
 
