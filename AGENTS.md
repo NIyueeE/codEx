@@ -188,8 +188,11 @@ fork's own gates are exactly what that divergence silently weakened.
   an upgrade for snapshot failures.
 - The release workflow publishes `codex-<target>.tar.gz` + `.sha256` for
   x86_64 Linux musl and Windows MSVC, including `bin/codex-exec-server` in
-  the canonical package. Push `main`, wait for `blocking-ci`, then tag and
-  push `rust-v<version>`; never tag before blocking CI concludes.
+  the canonical package. Push `main`, wait for blocking-ci **and**
+  postmerge-ci to conclude success on that exact commit, then tag once and
+  push `rust-v<version>`. The tag marks a verified commit; tagging early and
+  re-pointing burns a release build and publishes a commit whose full CI was
+  never green. `tag-check` refuses a tag whose commit lacks both.
 - `releases/latest` stays monotonic through `.github/scripts/releases.py`.
   Verify an asset's checksum and `codex --version` after release. Retry the
   intermittent workstation `GnuTLS handshake failed` push before debugging

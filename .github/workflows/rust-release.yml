@@ -32,6 +32,9 @@ concurrency:
 jobs:
   tag-check:
     runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      actions: read
     steps:
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
         with:
@@ -66,6 +69,37 @@ jobs:
 
           echo "✅  Tag and Cargo.toml agree (${version})"
           echo "::endgroup::"
+
+      # The tag marks a verified commit: blocking-ci and postmerge-ci must both
+      # have concluded success on this exact sha before the tag is pushed.
+      # Tagging earlier publishes a commit whose full CI was never green, and
+      # re-pointing the tag afterwards burns another release build.
+      - name: Require green CI on the tagged commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          sha="$(git rev-parse HEAD)"
+          echo "::group::CI status for ${sha}"
+          failed=0
+          for workflow in blocking-ci.yml postmerge-ci.yml; do
+            runs="$(gh api \
+              "repos/${GITHUB_REPOSITORY}/actions/workflows/${workflow}/runs?head_sha=${sha}&per_page=1" \
+              --jq '.workflow_runs[0] | "\(.status) \(.conclusion)"' 2>/dev/null || echo "missing missing")"
+            status="${runs% *}"
+            conclusion="${runs#* }"
+            echo "${workflow}: ${status}/${conclusion}"
+            if [[ "${status}" != "completed" || "${conclusion}" != "success" ]]; then
+              failed=1
+            fi
+          done
+          echo "::endgroup::"
+          if [[ "${failed}" -ne 0 ]]; then
+            echo "::error::CI on ${sha} is not green; tag only after blocking-ci and postmerge-ci conclude success"
+            exit 1
+          fi
+          echo "✅  blocking-ci and postmerge-ci are green on ${sha}"
 
   build:
     needs: tag-check
