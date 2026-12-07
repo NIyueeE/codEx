@@ -283,7 +283,7 @@ jobs:
           set -euo pipefail
           cd "${CODE_DIR}"
           cargo nextest run -j 2 --no-fail-fast -p codex-core \
-            -E 'not test(suite) and not test(code_mode) and not test(windows_elevated) and not test(windows_sandbox_cli)'
+            -E 'not test(suite) and not test(code_mode) and not binary(code_mode_tracing) and not test(windows_elevated) and not test(windows_sandbox_cli)'
       - name: Check for a clean worktree
         if: always() && !cancelled()
         uses: ./.github/actions/check-clean-worktree

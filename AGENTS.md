@@ -216,8 +216,9 @@ job that is not added here, belongs in that upgrade, not in this list.
 - Windows tests: the TUI lib suite asserts Linux path, project-trust,
   temp-directory, and snapshot semantics the hosted image does not reproduce
   (drive `D:` build root, 8.3 temp paths), and the core suite's
-  `windows_elevated`, `windows_sandbox_cli`, and code-mode families need a
-  runner that can elevate and carries the V8 host. Upstream runs both on
+  `windows_elevated`, `windows_sandbox_cli`, and the code-mode binaries
+  (`code_mode_host` tests and `code_mode_tracing`) need a runner that can
+  elevate and the V8-linked host the release workflow builds. Upstream runs both on
   self-hosted Windows runners, so the fork's Windows job covers the native
   compile gate plus the rest of the core suite; closing the remainder needs
   that image, not weaker assertions.
