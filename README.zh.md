@@ -1,6 +1,6 @@
 # codEx
 
-[![upstream](https://img.shields.io/badge/upstream-openai%2Fcodex%20rust--v0.174.0-412991?style=flat-square&logo=github&logoColor=white)](https://github.com/openai/codex/tree/rust-v0.174.0)
+[![upstream](https://img.shields.io/github/v/release/openai/codex?style=flat-square&label=upstream&color=412991&logo=github&logoColor=white)](https://github.com/openai/codex/releases/latest)
 [![release](https://img.shields.io/github/v/release/NIyueeE/codEx?style=flat-square&label=release&color=2ea44f)](https://github.com/NIyueeE/codEx/releases/latest)
 [![license](https://img.shields.io/badge/license-Apache--2.0-003478?style=flat-square)](LICENSE)
 [![platforms](https://img.shields.io/badge/platforms-Linux%20%7C%20Windows-0078D6?style=flat-square&logo=linux&logoColor=white)](https://github.com/NIyueeE/codEx/releases/latest)
