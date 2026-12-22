@@ -268,9 +268,13 @@ jobs:
           cargo build -p codex-cli --bin codex
           cargo build -p codex-rmcp-client --bin test_stdio_server
           cargo build -p codex-windows-sandbox --bin codex-windows-sandbox-setup --bin codex-command-runner
-          helper_dir="${CARGO_TARGET_DIR}/x86_64-pc-windows-msvc/debug"
-          echo "CARGO_BIN_EXE_codex_windows_sandbox_setup=${helper_dir}/codex-windows-sandbox-setup.exe" >> "${GITHUB_ENV}"
-          echo "CARGO_BIN_EXE_codex_command_runner=${helper_dir}/codex-command-runner.exe" >> "${GITHUB_ENV}"
+          helper_dir="${CARGO_TARGET_DIR}/debug"
+          setup_helper="${helper_dir}/codex-windows-sandbox-setup.exe"
+          command_runner="${helper_dir}/codex-command-runner.exe"
+          test -f "${setup_helper}"
+          test -f "${command_runner}"
+          echo "CARGO_BIN_EXE_codex_windows_sandbox_setup=$(cygpath -w "${setup_helper}")" >> "${GITHUB_ENV}"
+          echo "CARGO_BIN_EXE_codex_command_runner=$(cygpath -w "${command_runner}")" >> "${GITHUB_ENV}"
       # Upstream runs its Windows suites on self-hosted runners that can
       # elevate for the Windows sandbox and carry the V8-linked code-mode
       # host. A hosted image can do neither, so this job runs the core suite
