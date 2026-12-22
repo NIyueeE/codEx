@@ -1,4 +1,4 @@
-From a0b9f259d35d6ce30164c80a542c390accc93d47 Mon Sep 17 00:00:00 2001
+From 714bbc0dfdfeb5006e9510a70a9a49fa65bb7239 Mon Sep 17 00:00:00 2001
 From: ref <ref@localhost>
 Date: Sat, 3 Oct 2026 03:22:30 +0000
 Subject: config: disable update checks and announcement fetches by default
@@ -20,10 +20,10 @@ Subject: config: disable update checks and announcement fetches by default
  delete mode 100644 codex-rs/tui/src/snapshots/codex_tui__tooltips__tests__desktop_app_tip_windows.snap
 
 diff --git a/codex-rs/app-server/src/request_processors/plugins.rs b/codex-rs/app-server/src/request_processors/plugins.rs
-index 4d43b2ccc235c9ee1a18d8b8859c73d433928535..6fb0a37dd62c694b492a7b36d38fe802c27b0dab 100644
+index c7adfd4607cbcfbf6974115c0a8ab77cc8f7e621..7f324401d50fb2add630239996d14af33664ace3 100644
 --- a/codex-rs/app-server/src/request_processors/plugins.rs
 +++ b/codex-rs/app-server/src/request_processors/plugins.rs
-@@ -50,6 +50,15 @@ mod local;
+@@ -53,6 +53,15 @@ mod local;
  mod reconcile;
  mod search;
  
@@ -39,7 +39,7 @@ index 4d43b2ccc235c9ee1a18d8b8859c73d433928535..6fb0a37dd62c694b492a7b36d38fe802
  fn plugin_redirect_mode(plugin_root: &Path) -> StreamableHttpRedirectMode {
      if is_agent_plugin_manifest(plugin_root) {
          StreamableHttpRedirectMode::AgentPluginV1
-@@ -691,7 +700,10 @@ impl PluginRequestProcessor {
+@@ -694,7 +703,10 @@ impl PluginRequestProcessor {
          let mut remote_marketplaces = Vec::new();
          // TODO(remote plugins): Remove this once remote plugins are ready and vertical plugins are
          // served directly from the normal remote catalog.
@@ -112,10 +112,10 @@ index 107da6a477740e50bd87ef8a878be9b0ce022e76..4383f45a9e2422d9eb932865d300230c
  
      pub(super) fn list_marketplaces(
 diff --git a/codex-rs/tui/src/app/background_requests.rs b/codex-rs/tui/src/app/background_requests.rs
-index bdbfac335d9a6a0022121769174b54df48557079..eaac8adfd702a3c4c1844fc97a3cff0b0bd3315b 100644
+index 111b673619f9d994a958a95607d69eae7f84bcd1..4d26590299fc2cbac8a2078a51d2ba063b2532f0 100644
 --- a/codex-rs/tui/src/app/background_requests.rs
 +++ b/codex-rs/tui/src/app/background_requests.rs
-@@ -13,6 +13,13 @@ use crate::app_event::FeedbackReceipt;
+@@ -15,6 +15,13 @@ use crate::app_event::RateLimitReadError;
  use crate::app_info::app_info_from_api;
  use crate::chatwidget::ThreadUsageOutcome;
  use crate::config_update::format_config_error;
@@ -129,9 +129,9 @@ index bdbfac335d9a6a0022121769174b54df48557079..eaac8adfd702a3c4c1844fc97a3cff0b
  use codex_app_server_protocol::AppsListParams;
  use codex_app_server_protocol::AppsListResponse;
  use codex_app_server_protocol::ConsumeAccountRateLimitResetCreditParams;
-@@ -327,7 +334,8 @@ impl App {
+@@ -467,7 +474,8 @@ impl App {
          let request_handle = app_server.request_handle();
-         let app_event_tx = self.app_event_tx.clone();
+         let app_event_tx = self.chat_widget.event_sender().clone();
          let plugin_sharing_enabled = self.config.features.enabled(Feature::PluginSharing);
 -        let remote_plugin_enabled = self.config.features.enabled(Feature::RemotePlugin);
 +        let remote_plugin_enabled =

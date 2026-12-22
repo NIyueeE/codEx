@@ -7,7 +7,7 @@ patch queue: only the delta lives here. `BASE_TAG` selects the upstream tag;
 ## Layout and workflow
 
 - `patches/` contains exactly one generated patch per feature module, in order:
-  `infra`, `rollback`, `updates`, `input`, `privacy`, `identity` (see
+  `infra`, `rollback`, `updates`, `input`, `privacy`, `identity`, `search` (see
   `scripts/patch-modules.conf`). Never hand-edit it.
 - The queue carries **only the fork's changes to upstream's compile-time
   sources**, so every manifest pattern is rooted at `codex-rs/`. Fork
@@ -35,7 +35,7 @@ patch queue: only the delta lives here. `BASE_TAG` selects the upstream tag;
   confirm the queue was applied to the tag it was exported against. Widen that
   list only when a build, gate, or release step starts resolving a path through
   `TREE_DIR` that is no longer there.
-- The six patch modules own disjoint files, machine-checked by
+- The seven patch modules own disjoint files, machine-checked by
   `check-patch-modules.sh`. A feature adds one manifest section and one tree
   commit; a change is rebased/`--fixup`ed into the owning module, not a new
   module patch. This guide is slim-only: edit it directly.
@@ -198,10 +198,15 @@ fork's own gates are exactly what that divergence silently weakened.
   intermittent workstation `GnuTLS handshake failed` push before debugging
   elsewhere.
 
-Known gaps after the rust-v0.174.0 CI-parity audit, and why each stays out of
+Known gaps after the rust-v0.179.0 CI-parity audit, and why each stays out of
 scope. Re-run the audit on every upgrade: a gap that closes, or a new upstream
 job that is not added here, belongs in that upgrade, not in this list.
 
+- UI extension versioning (`Check UI extensions versioning` in upstream
+  `repo-checks.yml`): the check runs the root npm/pnpm workspace and its
+  TypeScript fixture. The fork prunes `package.json`/`pnpm-lock.yaml` and
+  carries no Node workspace, so there is no extension tree or lockfile for
+  this check to validate.
 - Argument comment lint (`argument_comment_lint_prebuilt`,
   `argument_comment_lint_package`): needs `tools/argument-comment-lint`, a
   nightly toolchain with `rustc-dev`, `cargo-dylint`, and Bazel. Upstream runs

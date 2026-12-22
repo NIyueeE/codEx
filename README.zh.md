@@ -4,7 +4,7 @@
 [![release](https://img.shields.io/github/v/release/NIyueeE/codEx?style=flat-square&label=release&color=2ea44f)](https://github.com/NIyueeE/codEx/releases/latest)
 [![license](https://img.shields.io/badge/license-Apache--2.0-003478?style=flat-square)](LICENSE)
 [![platforms](https://img.shields.io/badge/platforms-Linux%20%7C%20Windows-0078D6?style=flat-square&logo=linux&logoColor=white)](https://github.com/NIyueeE/codEx/releases/latest)
-[![patch queue](https://img.shields.io/badge/patch%20queue-6%20modules-6f42c1?style=flat-square)](#patch-queue-模型)
+[![patch queue](https://img.shields.io/badge/patch%20queue-7%20modules-6f42c1?style=flat-square)](#patch-queue-模型)
 [![CI](https://img.shields.io/github/actions/workflow/status/NIyueeE/codEx/blocking-ci.yml?branch=main&style=flat-square&label=CI)](https://github.com/NIyueeE/codEx/actions/workflows/blocking-ci.yml)
 
 codEx 是 [openai/codex](https://github.com/openai/codex) 的社区分支,面向 Linux
@@ -13,7 +13,7 @@ codEx 是 [openai/codex](https://github.com/openai/codex) 的社区分支,面向
 
 本仓库采用 **patch-queue 模型**:只保存分支的改动(以 `git format-patch`
 补丁系列形式)以及从上游 tag 重建完整 codex 代码树的脚本。代码本身在上游;
-`BASE_TAG` 固定了当前补丁队列所基于的上游 tag(当前为 `rust-v0.174.0`)。
+`BASE_TAG` 固定了当前补丁队列所基于的上游 tag(当前为 `rust-v0.179.0`)。
 
 ## 从 Release 安装
 
@@ -78,7 +78,7 @@ curl -fsSL https://raw.githubusercontent.com/NIyueeE/codEx/main/install.sh | sh
 
 环境变量:
 
-- `CODEX_RELEASE`:要安装的版本,如 `0.174.0`(默认:`latest`)
+- `CODEX_RELEASE`:要安装的版本,如 `0.179.0`(默认:`latest`)
 - `CODEX_INSTALL_DIR`:`codex` 符号链接目录(默认:`~/.local/bin`)
 - `CODEX_HOME`:codex 主目录(默认:`~/.codex`)
 
@@ -92,6 +92,8 @@ codEx 保留了上游 `codex` 的二进制名称和配置格式,现有配置可�
 - **更新**:`codex update` 是纯 Rust 实现的下载器,带校验和验证;不再依赖
   `curl | sh`、npm 或 brew。
 - **隐私**:默认启动时不检查更新、不拉取公告。
+- **搜索端点**:独立的 Search & Fetch 可以使用与模型提供方不同的基址和
+  API Key。
 - **纯无头**:彻底移除了指向闭源桌面应用的所有入口:`codex app` 启动器、
   `codex://` 深链、Codex Cloud 浏览器、远程控制中继,以及远程插件市场。
   codEx 只提供 TUI/CLI,没有图形界面,也不连厂商中继服务。
@@ -187,6 +189,36 @@ rewind_max_snapshots = 200       # 每个对话保留 200 份快照
   codEx 数据目录下;请像对待源代码一样对待它们,而非无秘密的元数据。
 - rewind 是修订近期工作的便利功能,不能替代 git 提交或备份。
 
+### 独立的模型与联网搜索端点
+
+内置的 Search & Fetch 工具(`web.run`)默认向
+`{base_url}/alpha/search` 发请求,并使用模型提供方的凭据。模型提供方可以
+把这类请求改发到不同的端点并使用单独的 API Key:
+
+```toml
+[model_providers.example]
+base_url = "https://model.example/v1"
+env_key = "MODEL_API_KEY"
+supports_standalone_web_search = true
+
+# 可选:为 Search & Fetch 使用不同的端点与凭据。
+web_search_base_url = "https://api.deepseek.com"
+web_search_env_key = "DEEPSEEK_API_KEY"
+# 程序化场景可用(优先于 web_search_env_key):
+# web_search_bearer_token = "..."
+```
+
+Codex 会在 `web_search_base_url` 后追加 `alpha/search`,仍然使用原生的
+Search & Fetch 协议;DeepSeek 的 Codex 接入正是使用这个端点。DeepSeek
+另外提供的原始 Search/Fetch API(`/v1/tools/search` 与
+`/v1/tools/fetch`)不会被 Codex 调用。设置
+`web_search_base_url`、`web_search_env_key` 或 `web_search_bearer_token`
+中的任意一项也会启用独立联网搜索工具;三项都不设置时,搜索继续与模型
+提供方共用 `base_url` 和凭据,与上游行为一致。
+使用 gateway OAuth 的提供方如果为搜索配置了其他 origin,必须同时设置
+`web_search_env_key` 或 `web_search_bearer_token`,否则 Codex 会拒绝该配置,
+以免把 gateway 凭据发送到其他主机。
+
 ### Esc:单击无操作,双击停止回复
 
 - 单次 Esc 无操作。回复进行中时,第一次 **Esc** 会显示底部提示
@@ -261,10 +293,10 @@ codEx 面向无头、自托管场景,只提供 TUI 与 CLI。所有会引入 Ope
 ### 品牌
 
 - `codex --version` 输出
-  `codEx 0.174.0 (codEx fork, https://github.com/NIyueeE/codEx)`;状态栏
+  `codEx 0.179.0 (codEx fork, https://github.com/NIyueeE/codEx)`;状态栏
   显示 `codEx <version>`。
 - TUI 的欢迎页、会话标题栏和状态标题栏显示 `codEx`;提示语也使用 `codEx`。
-- 版本号本身**与上游基础 tag 保持一致**(如 `0.174.0`),因此版本解析保持
+- 版本号本身**与上游基础 tag 保持一致**(如 `0.179.0`),因此版本解析保持
   纯 semver,分支 release tag 也保持整洁。
 
 ### 发布与 CI(Linux CI + Windows 检查)
@@ -332,7 +364,7 @@ pre-commit install --hook-type pre-push   # 推送 hook:重门
 
 | 组成部分 | 用途 |
 | --- | --- |
-| `BASE_TAG` | 补丁队列所基于的上游 tag(如 `rust-v0.174.0`) |
+| `BASE_TAG` | 补丁队列所基于的上游 tag(如 `rust-v0.179.0`) |
 | `patches/` | 每个特性模块一个 `git format-patch` 补丁,顺序固定 |
 | `scripts/patch-modules.conf` | 模块清单:顺序、subject 与文件归属 |
 | `scripts/check-patch-modules.sh` | 用清单机器校验代码树与 `patches/` |
@@ -348,9 +380,9 @@ pre-commit install --hook-type pre-push   # 推送 hook:重门
 不进队列:bootstrap 出来的代码树是一次性构建目录,不对外发布,把这些文件复制
 进去只会造成漂移。
 
-六个模块为 `infra`(workspace 锁文件与 cargo 配置)、`rollback`(`/rewind`)、
+七个模块为 `infra`(workspace 锁文件与 cargo 配置)、`rollback`(`/rewind`)、
 `updates`(纯 Rust 自更新)、`input`(双击 Esc 中断)、`privacy`(启动无网络
-请求)与 `identity`(品牌标识)。
+请求)、`identity`(品牌标识)与 `search`(独立联网搜索端点与凭据)。
 分支改动的每个文件都归属且仅归属一个模块;`check-patch-modules.sh` 在导出
 (gen-patches)、升级(update.sh)、CI(rust-ci)和本地门禁(`gates.sh tree`)
 四处强制校验这一划分。
@@ -387,17 +419,17 @@ cargo build --release --bin codex
 ## 升级到新的上游 tag
 
 ```sh
-bash scripts/update.sh rust-v0.174.0
+bash scripts/update.sh rust-v0.179.0
 ```
 
 `update.sh` 将新 tag 克隆到 `update-work/`,用 `git am --3way` 应用补丁队列,
 然后从 `codex-rs` 工作区运行与 CI 相同的检查(构建、`cargo fmt --check`,
 以及 `codex-tui`/`codex-core` 的 nextest 测试)。tag 参数带不带 `rust-v` 前缀
-均可(`rust-v0.174.0` 或 `0.174.0`)。如果补丁冲突,在 `update-work/` 中解决
+均可(`rust-v0.179.0` 或 `0.179.0`)。如果补丁冲突,在 `update-work/` 中解决
 (`git am --continue`),然后在 bootstrap 树内用
-`bash scripts/gen-patches.sh rust-v0.174.0` 重新生成(精简仓库没有上游历史,
+`bash scripts/gen-patches.sh rust-v0.179.0` 重新生成(精简仓库没有上游历史,
 脚本会拒绝在那里运行)。补丁队列从不改变版本号;分支 release 保持上游
-semver,并以 `rust-v<version>` 打 tag(例如 `rust-v0.174.0`),release 工作流
+semver,并以 `rust-v<version>` 打 tag(例如 `rust-v0.179.0`),release 工作流
 发布 `codex-<target>.tar.gz` + sha256 校验和。
 
 ## 许可证

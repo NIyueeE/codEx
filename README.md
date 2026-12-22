@@ -4,7 +4,7 @@
 [![release](https://img.shields.io/github/v/release/NIyueeE/codEx?style=flat-square&label=release&color=2ea44f)](https://github.com/NIyueeE/codEx/releases/latest)
 [![license](https://img.shields.io/badge/license-Apache--2.0-003478?style=flat-square)](LICENSE)
 [![platforms](https://img.shields.io/badge/platforms-Linux%20%7C%20Windows-0078D6?style=flat-square&logo=linux&logoColor=white)](https://github.com/NIyueeE/codEx/releases/latest)
-[![patch queue](https://img.shields.io/badge/patch%20queue-6%20modules-6f42c1?style=flat-square)](#patch-queue-model)
+[![patch queue](https://img.shields.io/badge/patch%20queue-7%20modules-6f42c1?style=flat-square)](#patch-queue-model)
 [![CI](https://img.shields.io/github/actions/workflow/status/NIyueeE/codEx/blocking-ci.yml?branch=main&style=flat-square&label=CI)](https://github.com/NIyueeE/codEx/actions/workflows/blocking-ci.yml)
 
 codEx is a community fork of [openai/codex](https://github.com/openai/codex)
@@ -16,7 +16,7 @@ This repository follows a **patch-queue model**: it stores only the fork's
 changes as a `git format-patch` series, plus the scripts that rebuild a full
 codex tree from an upstream tag. The code itself lives upstream; `BASE_TAG`
 pins the upstream tag the current patch queue applies to (currently
-`rust-v0.174.0`).
+`rust-v0.179.0`).
 
 ## Installing from a release
 
@@ -91,7 +91,7 @@ curl -fsSL https://raw.githubusercontent.com/NIyueeE/codEx/main/install.sh | sh
 
 Environment overrides:
 
-- `CODEX_RELEASE`: version to install, e.g. `0.174.0` (default: `latest`)
+- `CODEX_RELEASE`: version to install, e.g. `0.179.0` (default: `latest`)
 - `CODEX_INSTALL_DIR`: directory for the `codex` symlink (default: `~/.local/bin`)
 - `CODEX_HOME`: codex home (default: `~/.codex`)
 
@@ -107,6 +107,8 @@ existing setups keep working. What changes is everything around the binary:
 - **Updates**: `codex update` is a pure-Rust downloader with checksum
   verification; no `curl | sh`, npm, or brew.
 - **Privacy**: no update checks or announcement fetches on startup by default.
+- **Search endpoint**: standalone Search & Fetch can use a different base URL
+  and API key from the model provider.
 - **Headless only**: the closed-source Desktop app, its launcher
   (`codex app`), the `codex://` handoff, the Codex Cloud browser, the
   remote-control relay, and the remote plugin marketplace are all removed.
@@ -233,6 +235,37 @@ rewind_max_snapshots = 200       # keep 200 snapshots per conversation
 - Rewind is a convenience for revising recent work, not a replacement for git
   commits or backups.
 
+### Separate model and web-search endpoints
+
+The built-in Search & Fetch tool (`web.run`) normally posts to
+`{base_url}/alpha/search` with the model provider's credentials. A provider
+can send those requests to a different endpoint and API key:
+
+```toml
+[model_providers.example]
+base_url = "https://model.example/v1"
+env_key = "MODEL_API_KEY"
+supports_standalone_web_search = true
+
+# Optional: use a different Search & Fetch endpoint and credential.
+web_search_base_url = "https://api.deepseek.com"
+web_search_env_key = "DEEPSEEK_API_KEY"
+# Or, for programmatic setups (takes precedence over web_search_env_key):
+# web_search_bearer_token = "..."
+```
+
+Codex appends `alpha/search` to `web_search_base_url` and still speaks the
+native Search & Fetch protocol; this is the endpoint used by DeepSeek's Codex
+integration. DeepSeek's separate raw Search and Fetch APIs at
+`/v1/tools/search` and `/v1/tools/fetch` are not called by Codex. Setting
+`web_search_base_url`, `web_search_env_key`, or `web_search_bearer_token` also
+enables the standalone web tool. Without any of these fields, search keeps
+sharing `base_url` and the model provider's credentials, as upstream does.
+Gateway OAuth providers must keep `web_search_base_url` on the gateway's
+origin unless they also set `web_search_env_key` or
+`web_search_bearer_token`; this avoids sending gateway credentials to a
+different host.
+
 ### Esc: single press does nothing, double press stops the reply
 
 - A single Esc does nothing. While a reply is running, the **first Esc** shows
@@ -323,11 +356,11 @@ authorize sandbox IPC on the same machine.
 ### Branding
 
 - `codex --version` prints
-  `codEx 0.174.0 (codEx fork, https://github.com/NIyueeE/codEx)`; the status
+  `codEx 0.179.0 (codEx fork, https://github.com/NIyueeE/codEx)`; the status
   bar shows `codEx <version>`.
 - The TUI welcome screen, session header, and status header display `codEx`;
   tips reference `codEx` as well.
-- The version number itself **matches the upstream base tag** (e.g. `0.174.0`),
+- The version number itself **matches the upstream base tag** (e.g. `0.179.0`),
   so version parsing stays plain semver and fork release tags stay clean.
 
 ### Release & CI (Linux CI + Windows check)
@@ -402,7 +435,7 @@ commit):
 
 | Piece | Purpose |
 | --- | --- |
-| `BASE_TAG` | upstream tag the patch queue applies to (e.g. `rust-v0.174.0`) |
+| `BASE_TAG` | upstream tag the patch queue applies to (e.g. `rust-v0.179.0`) |
 | `patches/` | one `git format-patch` per feature module, in fixed order |
 | `scripts/patch-modules.conf` | the module manifest: order, subjects, and file ownership |
 | `scripts/check-patch-modules.sh` | machine-checks the manifest against the tree and `patches/` |
@@ -420,9 +453,10 @@ never goes through the queue: the bootstrapped tree is a scratch build
 directory that nothing publishes, and duplicating those files into it only
 created drift.
 
-The six modules are `infra` (workspace lockfile and cargo config),
+The seven modules are `infra` (workspace lockfile and cargo config),
 `rollback` (`/rewind`), `updates` (pure-Rust self-update), `input` (double-Esc
-interrupt), `privacy` (no startup network chatter), and `identity` (branding).
+interrupt), `privacy` (no startup network chatter), `identity` (branding), and
+`search` (separate web-search endpoint and credentials).
 Every file changed by the fork is owned by exactly one module;
 `check-patch-modules.sh` enforces the partition at export time (gen-patches),
 during upgrades (update.sh), in CI (rust-ci), and locally (`gates.sh tree`).
@@ -463,20 +497,20 @@ cargo build --release --bin codex
 ## Upgrading to a new upstream tag
 
 ```sh
-bash scripts/update.sh rust-v0.174.0
+bash scripts/update.sh rust-v0.179.0
 ```
 
 `update.sh` clones the new tag into `update-work/`, applies the patch queue
 with `git am --3way`, then runs the same checks as CI (build, `cargo fmt
 --check`, and the `codex-tui`/`codex-core` nextest runs) from the `codex-rs`
 workspace. It accepts the tag with or without the `rust-v` prefix
-(`rust-v0.174.0` or `0.174.0`). If a patch conflicts, resolve it in
+(`rust-v0.179.0` or `0.179.0`). If a patch conflicts, resolve it in
 `update-work/` (`git am --continue`), then regenerate with
-`bash scripts/gen-patches.sh rust-v0.174.0` from inside the bootstrapped tree
+`bash scripts/gen-patches.sh rust-v0.179.0` from inside the bootstrapped tree
 (the slim repo has no upstream history, so the script refuses to run there).
 The patch queue never changes version numbers; fork releases keep the
 upstream semver and are tagged `rust-v<version>` (for example
-`rust-v0.174.0`), and the release workflow publishes
+`rust-v0.179.0`), and the release workflow publishes
 `codex-<target>.tar.gz` + sha256 checksums.
 
 ## License
