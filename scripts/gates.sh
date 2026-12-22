@@ -535,7 +535,7 @@ full_gate() {
     fi
     # A few core unit tests launch the Linux sandbox helper as a sibling
     # binary, which nextest -p codex-core does not build, so build it first.
-    # Upstream's test jobs have a dedicated "Build runtime test helpers" step
+    # Upstream's test jobs have a dedicated Build runtime test helpers step
     # for exactly this; without the binary the test helper falls back to the
     # test binary itself and the sandboxed command dies by signal.
     cargo build -p codex-linux-sandbox --bin codex-linux-sandbox
