@@ -1,64 +1,64 @@
-From 8c64f7339c587c2806ed48e22e0ea1280b582d8d Mon Sep 17 00:00:00 2001
+From ebdf1cbe5bc77e893a77426261f2bfe17c1d4c1b Mon Sep 17 00:00:00 2001
 From: ref <ref@localhost>
 Date: Sat, 3 Oct 2026 03:22:34 +0000
 Subject: branding: codEx name and version output
 
 ---
- codex-rs/cli/tests/sandbox_cloud_config.rs    |  4 ++-
+ codex-rs/cli/tests/sandbox_cloud_config.rs    |  4 +-
  .../src/event_processor_with_human_output.rs  |  2 +-
- codex-rs/login/src/device_code_auth.rs        |  4 +--
+ codex-rs/login/src/device_code_auth.rs        |  4 +-
  codex-rs/login/src/device_code_auth_tests.rs  |  2 +-
- ..._animation_tests__fresh_thread_header.snap |  4 +--
- ...s__status__tests__watch_only_subagent.snap |  4 +--
+ ..._animation_tests__fresh_thread_header.snap |  4 +-
+ ...s__status__tests__watch_only_subagent.snap |  4 +-
  ...s_previous_transcript_before_replay-2.snap |  3 +-
  ..._owned_prompt_revert_retained_history.snap |  2 +-
- .../tests/background_task_defaults_tests.rs   | 13 +++++--
- .../tui/src/app/tests/new_session_tests.rs    |  2 +-
- .../app/tests/session_lifecycle_requests.rs   | 35 ++++++++++++++-----
- ...sts__command_center_new_draft_handoff.snap |  8 ++---
+ .../tests/background_task_defaults_tests.rs   | 13 ++++++-
+ .../tui/src/app/tests/new_session_tests.rs    | 19 ++++++----
+ .../app/tests/session_lifecycle_requests.rs   | 37 ++++++++++++++-----
+ ...sts__command_center_new_draft_handoff.snap |  8 ++--
  ...daemon_command_center_vanished_rename.snap |  2 +-
  ...e_buffered_replay_reconciles_captions.snap |  2 +-
  ...__voice_completed_after_thread_switch.snap |  2 +-
  ...partial_completed_after_thread_switch.snap |  2 +-
  ...e_replay_reconciles_matching_captions.snap |  2 +-
  ...s_mention_usage_with_history_disabled.snap |  2 +-
- ...tarted_disappears_on_first_submission.snap |  4 +--
- ...rame_tests__startup_tip_in_transcript.snap |  4 +--
- .../tui/src/app/tests/startup_frame_tests.rs  |  6 +++-
- .../tui/src/chatwidget/rendering_tests.rs     | 11 ++++--
+ ...tarted_disappears_on_first_submission.snap |  4 +-
+ ...rame_tests__startup_tip_in_transcript.snap |  4 +-
+ .../tui/src/app/tests/startup_frame_tests.rs  | 10 ++++-
+ .../tui/src/chatwidget/rendering_tests.rs     | 11 +++++-
  ...__catalog_model_session_header_resume.snap |  3 +-
  ..._catalog_model_session_header_startup.snap |  3 +-
  ...og_model_session_header_unknown_model.snap |  3 +-
  ...idget__tests__slash_copy_whole_status.snap |  2 +-
  ...story_replay__resumed_daybreak_banner.snap |  3 +-
- codex-rs/tui/src/history_cell/session.rs      |  4 +--
+ codex-rs/tui/src/history_cell/session.rs      |  4 +-
  ...session_header_clamps_to_narrow_width.snap |  3 +-
  ...s__session_header_halfwidth_directory.snap |  7 ++--
  ...s__session_header_indicates_yolo_mode.snap |  3 +-
- ...__welcome__tests__welcome_logo_160x48.snap |  4 ++-
- codex-rs/tui/src/onboarding/welcome.rs        |  4 +--
+ ...__welcome__tests__welcome_logo_160x48.snap |  4 +-
+ codex-rs/tui/src/onboarding/welcome.rs        |  4 +-
  ...ter_long_transcript_fresh_header_only.snap |  3 +-
  ...__layout__tests__owned_startup_layout.snap |  2 +-
- ...ui__startup_draft__tests__ssh_startup.snap |  4 +--
- ...artup_draft_fresh_session_transitions.snap | 12 +++----
- ...aft__tests__startup_draft_full_frames.snap | 13 ++++---
+ ...ui__startup_draft__tests__ssh_startup.snap |  4 +-
+ ...artup_draft_fresh_session_transitions.snap | 12 +++---
+ ...aft__tests__startup_draft_full_frames.snap | 13 +++----
  ...__startup_draft_onboarding_transition.snap |  2 +-
- .../tui/src/startup_draft_layout_tests.rs     |  4 ++-
+ .../tui/src/startup_draft_layout_tests.rs     |  4 +-
  codex-rs/tui/src/startup_draft_tests.rs       | 23 +++++++++---
  .../tui/tests/suite/external_editor_tests.rs  |  2 +-
  codex-rs/tui/tests/suite/focus_palette.rs     |  7 ++--
  .../tests/suite/gov_cloud_guidance_tests.rs   |  2 +-
- ...us_palette__daemon_auto_start_failure.snap | 10 ++++--
+ ...us_palette__daemon_auto_start_failure.snap | 10 ++++-
  ...__sixel_geometry__late_sixel_geometry.snap |  3 +-
- 46 files changed, 149 insertions(+), 97 deletions(-)
+ 46 files changed, 164 insertions(+), 105 deletions(-)
 
 diff --git a/codex-rs/cli/tests/sandbox_cloud_config.rs b/codex-rs/cli/tests/sandbox_cloud_config.rs
-index cd29c0dc520fc27745a36581637ccc7cb68def2e..2d4ca9809e78c5da2d49e268daef6ab3239121cb 100644
+index 9ce7df4eb2ed0e1341f951df5c8f61be99f08471..c2dbf3a1fc25267d98081a889f100938ee838ffe 100644
 --- a/codex-rs/cli/tests/sandbox_cloud_config.rs
 +++ b/codex-rs/cli/tests/sandbox_cloud_config.rs
-@@ -176,7 +176,9 @@ async fn run_cloud_sandbox(args: &[&str], bundle: Value) -> Result<Option<TempDi
-     );
-     if !nested_sandbox_unavailable {
+@@ -261,7 +261,9 @@ async fn run_cloud_sandbox(args: &[&str], bundle: Value) -> Result<Option<TempDi
+     };
+     if output.status.success() {
          assert!(
 -            String::from_utf8(output.stdout)?.starts_with("codex"),
 +            String::from_utf8(output.stdout)?
@@ -68,10 +68,10 @@ index cd29c0dc520fc27745a36581637ccc7cb68def2e..2d4ca9809e78c5da2d49e268daef6ab3
          );
      }
 diff --git a/codex-rs/exec/src/event_processor_with_human_output.rs b/codex-rs/exec/src/event_processor_with_human_output.rs
-index df9408a7cf0f83ec801dddde59ff3ccce692979b..0b7f2150aa1ed5e8c68bbd1d325d56c18b1f6dad 100644
+index 2e3a0b9d998584cc6e8f947932acc267c6a47a22..dee06f849a358406e0e53766a65088cffbe720ea 100644
 --- a/codex-rs/exec/src/event_processor_with_human_output.rs
 +++ b/codex-rs/exec/src/event_processor_with_human_output.rs
-@@ -258,7 +258,7 @@ impl EventProcessor for EventProcessorWithHumanOutput {
+@@ -268,7 +268,7 @@ impl EventProcessor for EventProcessorWithHumanOutput {
      ) {
          const VERSION: &str = env!("CARGO_PKG_VERSION");
          self.output
@@ -81,7 +81,7 @@ index df9408a7cf0f83ec801dddde59ff3ccce692979b..0b7f2150aa1ed5e8c68bbd1d325d56c1
              config_summary_entries(config, session_configured_event, workspace_roots)
          {
 diff --git a/codex-rs/login/src/device_code_auth.rs b/codex-rs/login/src/device_code_auth.rs
-index 14a8e57c2cb5c2a24aa6fe8df003a6e3e8b438e1..d4ee3383e03477f0eed013d2b51cb8d37059dd25 100644
+index 14a8e57c2cb5c2a24aa6fe8df003a6e3e8b438e1..37151bf197e5ead5e3ca91f24a1f0f39ce19f040 100644
 --- a/codex-rs/login/src/device_code_auth.rs
 +++ b/codex-rs/login/src/device_code_auth.rs
 @@ -149,11 +149,11 @@ async fn poll_for_token(
@@ -89,7 +89,7 @@ index 14a8e57c2cb5c2a24aa6fe8df003a6e3e8b438e1..d4ee3383e03477f0eed013d2b51cb8d3
      let version = env!("CARGO_PKG_VERSION");
      format!(
 -        "\nWelcome to Codex [v{ANSI_GRAY}{version}{ANSI_RESET}]\n{ANSI_GRAY}OpenAI's command-line coding agent{ANSI_RESET}\n\
-+        "\nWelcome to codEx [v{ANSI_GRAY}{version}{ANSI_RESET}]\n{ANSI_GRAY}a community fork of OpenAI's command-line coding agent{ANSI_RESET}\n\
++        "\nWelcome to codEx [v{ANSI_GRAY}{version}{ANSI_RESET}]\n{ANSI_GRAY}a community fork of the original command-line coding agent{ANSI_RESET}\n\
  \nFollow these steps to sign in with ChatGPT using device code authorization:\n\
  \n1. Open this link in your browser and sign in to your account\n   {ANSI_BLUE}{verification_url}{ANSI_RESET}\n\
  \n2. Enter this one-time code {ANSI_GRAY}(expires in 15 minutes){ANSI_RESET}\n   {ANSI_BLUE}{code}{ANSI_RESET}\n\
@@ -111,7 +111,7 @@ index ba6071ba88d4e15632d9ff42702bdbf42bd38afb..5ee621043e5ff6afd41df4799fca9906
      ));
  }
 diff --git a/codex-rs/tui/src/app/snapshots/codex_tui__app__owned_transcript__empty_state_animation_tests__fresh_thread_header.snap b/codex-rs/tui/src/app/snapshots/codex_tui__app__owned_transcript__empty_state_animation_tests__fresh_thread_header.snap
-index 789d6e4bda5306a29a152bb46f1b450ca822fede..10db997a3191d01ae90c15b1bb3ae24b725949cb 100644
+index 789d6e4bda5306a29a152bb46f1b450ca822fede..723d4117ffe367cb03e53a8bae0bf7a285f971db 100644
 --- a/codex-rs/tui/src/app/snapshots/codex_tui__app__owned_transcript__empty_state_animation_tests__fresh_thread_header.snap
 +++ b/codex-rs/tui/src/app/snapshots/codex_tui__app__owned_transcript__empty_state_animation_tests__fresh_thread_header.snap
 @@ -4,7 +4,7 @@ expression: "format!(\"enabled:\\n{}\\n---\\ndisabled:\\n{}\", text(after), text
@@ -119,7 +119,7 @@ index 789d6e4bda5306a29a152bb46f1b450ca822fede..10db997a3191d01ae90c15b1bb3ae24b
  enabled:
  
 -  >_ OpenAI Codex (v0.0.0)
-+  >_ codEx (v0.179.0)
++  >_ codEx (v0.180.0)
       /tmp/project
  
  
@@ -128,12 +128,12 @@ index 789d6e4bda5306a29a152bb46f1b450ca822fede..10db997a3191d01ae90c15b1bb3ae24b
  disabled:
  
 -  >_ OpenAI Codex (v0.0.0)
-+  >_ codEx (v0.179.0)
++  >_ codEx (v0.180.0)
       /tmp/project
  
  
 diff --git a/codex-rs/tui/src/app/snapshots/codex_tui__app__sidebar_subagents__status__tests__watch_only_subagent.snap b/codex-rs/tui/src/app/snapshots/codex_tui__app__sidebar_subagents__status__tests__watch_only_subagent.snap
-index de50d83c4d243fc232c89f2db34ae221be8d9ccf..941356f660f52e3c42804997df4fd3b263d99f5e 100644
+index de50d83c4d243fc232c89f2db34ae221be8d9ccf..f7da196223849551a283350cf7c520d6b86a3258 100644
 --- a/codex-rs/tui/src/app/snapshots/codex_tui__app__sidebar_subagents__status__tests__watch_only_subagent.snap
 +++ b/codex-rs/tui/src/app/snapshots/codex_tui__app__sidebar_subagents__status__tests__watch_only_subagent.snap
 @@ -3,9 +3,9 @@ source: tui/src/app/sidebar_agent_status_tests.rs
@@ -141,15 +141,15 @@ index de50d83c4d243fc232c89f2db34ae221be8d9ccf..941356f660f52e3c42804997df4fd3b2
  ---
                                                                                                                         │ reviewer      ×                                      +  ›
 -  >_ OpenAI Codex (v0.0.0)                                                                                             │esc close · Watch only
-+  >_ codEx (v0.179.0)                                                                                                  │esc close · Watch only
++  >_ codEx (v0.180.0)                                                                                                │esc close · Watch only
       /tmp/project                                                                                                      │
 -                                                                                                                       │  >_ OpenAI Codex (v0.0.0)
-+                                                                                                                       │  >_ codEx (v0.179.0)
++                                                                                                                       │  >_ codEx (v0.180.0)
  • Started `/root/reviewer`                                                                                             │     /
                                                                                                                         │
                                                                                                                         │
 diff --git a/codex-rs/tui/src/app/snapshots/codex_tui__app__tests__app_server_thread_replacement_clears_previous_transcript_before_replay-2.snap b/codex-rs/tui/src/app/snapshots/codex_tui__app__tests__app_server_thread_replacement_clears_previous_transcript_before_replay-2.snap
-index 8aa1bca71b37199ea5aa9956871c68de2b0c1dc5..24fe1a78505cf473c69c19b182dd46297a8a58eb 100644
+index 8aa1bca71b37199ea5aa9956871c68de2b0c1dc5..063636f34780e0549bbe49ed70a51861bdf78c09 100644
 --- a/codex-rs/tui/src/app/snapshots/codex_tui__app__tests__app_server_thread_replacement_clears_previous_transcript_before_replay-2.snap
 +++ b/codex-rs/tui/src/app/snapshots/codex_tui__app__tests__app_server_thread_replacement_clears_previous_transcript_before_replay-2.snap
 @@ -1,10 +1,9 @@
@@ -160,12 +160,12 @@ index 8aa1bca71b37199ea5aa9956871c68de2b0c1dc5..24fe1a78505cf473c69c19b182dd4629
  ---
  
 -  >_ OpenAI Codex (v0.0.0)
-+  >_ codEx (v0.179.0)
++  >_ codEx (v0.180.0)
       <thread cwd>
  
  
 diff --git a/codex-rs/tui/src/app/snapshots/codex_tui__app__tests__owned_prompt_revert_retained_history.snap b/codex-rs/tui/src/app/snapshots/codex_tui__app__tests__owned_prompt_revert_retained_history.snap
-index 0471921bc21548727e81d60343eab0c39ab000ee..da6f6fcc6d76d97728ee9cc1ab4fb419c4c53624 100644
+index 0471921bc21548727e81d60343eab0c39ab000ee..5e3cf447fa422a64cfa52f6ae279487b6752ba08 100644
 --- a/codex-rs/tui/src/app/snapshots/codex_tui__app__tests__owned_prompt_revert_retained_history.snap
 +++ b/codex-rs/tui/src/app/snapshots/codex_tui__app__tests__owned_prompt_revert_retained_history.snap
 @@ -3,7 +3,7 @@ source: tui/src/app/tests.rs
@@ -173,12 +173,12 @@ index 0471921bc21548727e81d60343eab0c39ab000ee..da6f6fcc6d76d97728ee9cc1ab4fb419
  ---
  
 -  >_ OpenAI Codex (v0.0.0)
-+  >_ codEx (v0.179.0)
++  >_ codEx (v0.180.0)
       /tmp/project
  
  
 diff --git a/codex-rs/tui/src/app/tests/background_task_defaults_tests.rs b/codex-rs/tui/src/app/tests/background_task_defaults_tests.rs
-index bd83f6af1c0ca702dcb54cc293b8358e6903f6ed..6fd239e21c45f31c09b7bb5c2559706939f08d8d 100644
+index 4ef0d4bec14bc8196667c954f4dba99ab6625de9..e8e373dfd2b15c4c92fd2f10fc2e48f7ca018793 100644
 --- a/codex-rs/tui/src/app/tests/background_task_defaults_tests.rs
 +++ b/codex-rs/tui/src/app/tests/background_task_defaults_tests.rs
 @@ -81,13 +81,23 @@ async fn command_center_new_keeps_startup_draft_visible_through_handoff() -> Res
@@ -215,23 +215,48 @@ index bd83f6af1c0ca702dcb54cc293b8358e6903f6ed..6fd239e21c45f31c09b7bb5c25597069
          let final_frame = last_rendered_buffer(&tui.terminal);
          let footer = |buffer: &ratatui::buffer::Buffer| {
 diff --git a/codex-rs/tui/src/app/tests/new_session_tests.rs b/codex-rs/tui/src/app/tests/new_session_tests.rs
-index 7fd8fe7a5948ce9ddb6e703f9fea3fa2fae47167..435059db63cff306574e34af94607b3712466b1f 100644
+index 03e122083acbafc31112fc2eb06059a42bcb4baa..c146c6ca1b33dee87762ff07dcf06189a2e63896 100644
 --- a/codex-rs/tui/src/app/tests/new_session_tests.rs
 +++ b/codex-rs/tui/src/app/tests/new_session_tests.rs
-@@ -519,7 +519,7 @@ async fn cloud_fresh_session_refreshes_account_without_project_config() -> Resul
+@@ -618,10 +618,15 @@ async fn cloud_fresh_session_refreshes_account_without_project_config() -> Resul
+             .collect::<Vec<_>>()
              .join("\n");
          insta::allow_duplicates! {
-             insta::assert_snapshot!(normalize_snapshot_paths(history).trim(), @"
+-            insta::assert_snapshot!(normalize_snapshot_paths(history).trim(), @"
 -            >_ OpenAI Codex (v0.0.0)
-+            >_ codEx (v0.179.0)
++            insta::assert_snapshot!(
++                normalize_snapshot_paths(history)
++                    .trim()
++                    .replace(crate::version::CODEX_CLI_VERSION, "<VERSION>"),
++                @"
++            >_ codEx (v<VERSION>)
                   /tmp/project
-             ");
+-            ");
++            "
++            );
          }
+     }
+     Ok(())
+@@ -1054,10 +1059,10 @@ async fn widget_replacement_preserves_mention_usage_with_history_disabled() -> R
+     app.replace_chat_widget(ChatWidget::new_with_app_event(init));
+     app.chat_widget.set_skills_from_response(skills);
+     app.chat_widget.insert_str("$stat");
+-    insta::assert_snapshot!(normalize_snapshot_paths(render_bottom_popup(
+-        &app.chat_widget,
+-        /*width*/ 80
+-    )));
++    insta::assert_snapshot!(
++        normalize_snapshot_paths(render_bottom_popup(&app.chat_widget, /*width*/ 80))
++            .replace(crate::version::CODEX_CLI_VERSION, "<VERSION>")
++    );
+     assert!(
+         !app.local_settings
+             .codex_home
 diff --git a/codex-rs/tui/src/app/tests/session_lifecycle_requests.rs b/codex-rs/tui/src/app/tests/session_lifecycle_requests.rs
-index f552b7f1141475206563a7428957db8f20952001..904566d6d45567ea355def9d7c96ce5748c8d414 100644
+index 203a797b4edc9eea1b533118a4494e8061e06068..4912e878c0d9c92324ed3d0d2e7e070234ee8d8b 100644
 --- a/codex-rs/tui/src/app/tests/session_lifecycle_requests.rs
 +++ b/codex-rs/tui/src/app/tests/session_lifecycle_requests.rs
-@@ -614,7 +614,7 @@ async fn recovered_native_tail_prints_before_a_pending_reply() -> Result<()> {
+@@ -615,7 +615,7 @@ async fn recovered_native_tail_prints_before_a_pending_reply() -> Result<()> {
  async fn quiet_cloud_recovery_keeps_the_draft() -> Result<()> {
      use codex_app_server_client::CLOUD_RECOVERY_NETWORK_BLOCKED;
      use codex_app_server_client::CloudRecoverySignInChanged;
@@ -240,7 +265,7 @@ index f552b7f1141475206563a7428957db8f20952001..904566d6d45567ea355def9d7c96ce57
      enum HistoryCase {
          Unchanged,
          SwitchThread,
-@@ -640,7 +640,7 @@ async fn quiet_cloud_recovery_keeps_the_draft() -> Result<()> {
+@@ -641,7 +641,7 @@ async fn quiet_cloud_recovery_keeps_the_draft() -> Result<()> {
          NetworkBlocked,
          LockedStore,
      }
@@ -249,7 +274,7 @@ index f552b7f1141475206563a7428957db8f20952001..904566d6d45567ea355def9d7c96ce57
      enum Receipt {
          Absent,
          Saved,
-@@ -918,12 +918,27 @@ async fn quiet_cloud_recovery_keeps_the_draft() -> Result<()> {
+@@ -919,12 +919,27 @@ async fn quiet_cloud_recovery_keeps_the_draft() -> Result<()> {
              app.chat_widget.apply_external_edit("Before Esc".into());
              app.chat_widget.handle_key_event(KeyCode::Tab.into());
          }
@@ -281,7 +306,7 @@ index f552b7f1141475206563a7428957db8f20952001..904566d6d45567ea355def9d7c96ce57
              );
              app.try_submit_active_thread_op_via_app_server(&mut server, id, &AppCommand::Interrupt)
                  .await?;
-@@ -1218,7 +1233,11 @@ async fn quiet_cloud_recovery_keeps_the_draft() -> Result<()> {
+@@ -1219,7 +1234,11 @@ async fn quiet_cloud_recovery_keeps_the_draft() -> Result<()> {
          };
          assert_eq!(app.chat_widget.queued_user_message_texts(), expected_queue);
          assert!(
@@ -294,7 +319,16 @@ index f552b7f1141475206563a7428957db8f20952001..904566d6d45567ea355def9d7c96ce57
          );
          // The UI event handler must return even when the worker withholds its final ACK.
          tokio::time::timeout(
-@@ -8380,7 +8399,7 @@ async fn underfilled_scrollback_fetches_older_pages_without_opening_the_transcri
+@@ -8585,7 +8604,7 @@ async fn underfilled_scrollback_fetches_older_pages_without_opening_the_transcri
+         overlay.set_highlight_cell(Some(0));
+         let partial = render_overlay(overlay);
+         assert!(partial.contains("Earlier messages available."));
+-        assert!(!partial.contains("OpenAI Codex"));
++        assert!(!partial.contains("codEx"));
+         assert!(!partial.contains("This is a test announcement"));
+         assert!(!partial.contains('%'));
+ 
+@@ -8595,7 +8614,7 @@ async fn underfilled_scrollback_fetches_older_pages_without_opening_the_transcri
          )?;
          let loading = render_overlay(overlay);
          assert!(loading.contains("Loading earlier messages…"));
@@ -345,7 +379,7 @@ index ce63b6be6674be2d8a02cc9037e1737498817270..ac839df24ee4a48b0fe7acce451e6627
 -  Service v2.0.0 ≠ Codex CLI v0.0.0 · /daemon
 +  ? help · esc back · ↑/↓ move · enter open · n new
 diff --git a/codex-rs/tui/src/app/tests/snapshots/codex_tui__app__tests__realtime_requests__voice_buffered_replay_reconciles_captions.snap b/codex-rs/tui/src/app/tests/snapshots/codex_tui__app__tests__realtime_requests__voice_buffered_replay_reconciles_captions.snap
-index 310d04adbf4707c3f0d007c38cb3c059aab9bba3..411fdc23fe11e04e822dc45e26f9f3c4ceffa0ac 100644
+index 310d04adbf4707c3f0d007c38cb3c059aab9bba3..add0f758a7b404a552bd3769ea8caab62d9437ff 100644
 --- a/codex-rs/tui/src/app/tests/snapshots/codex_tui__app__tests__realtime_requests__voice_buffered_replay_reconciles_captions.snap
 +++ b/codex-rs/tui/src/app/tests/snapshots/codex_tui__app__tests__realtime_requests__voice_buffered_replay_reconciles_captions.snap
 @@ -3,7 +3,7 @@ source: tui/src/app/tests/realtime_requests.rs
@@ -353,12 +387,12 @@ index 310d04adbf4707c3f0d007c38cb3c059aab9bba3..411fdc23fe11e04e822dc45e26f9f3c4
  ---
  
 -  >_ OpenAI Codex (v0.0.0)
-+  >_ codEx (v0.179.0)
++  >_ codEx (v0.180.0)
       /tmp/project
  
  › buffered question
 diff --git a/codex-rs/tui/src/app/tests/snapshots/codex_tui__app__tests__realtime_requests__voice_completed_after_thread_switch.snap b/codex-rs/tui/src/app/tests/snapshots/codex_tui__app__tests__realtime_requests__voice_completed_after_thread_switch.snap
-index c00f954bbadb2487a2ced7a13ef0f63398b2199b..ec92128b7f130099c638f4bd3fe3be2c3fa86991 100644
+index c00f954bbadb2487a2ced7a13ef0f63398b2199b..47a93a023661da65bbb936df0f807a994da19e0d 100644
 --- a/codex-rs/tui/src/app/tests/snapshots/codex_tui__app__tests__realtime_requests__voice_completed_after_thread_switch.snap
 +++ b/codex-rs/tui/src/app/tests/snapshots/codex_tui__app__tests__realtime_requests__voice_completed_after_thread_switch.snap
 @@ -3,7 +3,7 @@ source: tui/src/app/tests/realtime_requests.rs
@@ -366,12 +400,12 @@ index c00f954bbadb2487a2ced7a13ef0f63398b2199b..ec92128b7f130099c638f4bd3fe3be2c
  ---
  
 -  >_ OpenAI Codex (v0.0.0)
-+  >_ codEx (v0.179.0)
++  >_ codEx (v0.180.0)
       /tmp/project
  • Earlier answer
  • spoken complete
 diff --git a/codex-rs/tui/src/app/tests/snapshots/codex_tui__app__tests__realtime_requests__voice_partial_completed_after_thread_switch.snap b/codex-rs/tui/src/app/tests/snapshots/codex_tui__app__tests__realtime_requests__voice_partial_completed_after_thread_switch.snap
-index 37b78583cf020d6bdb6ea4b1d2d2076b44de464a..c91f5db23d716dbb129b7dfe29d5c9a6739265b1 100644
+index 37b78583cf020d6bdb6ea4b1d2d2076b44de464a..dcbd6695d919f9ea7878a07a915134d523d1d9ed 100644
 --- a/codex-rs/tui/src/app/tests/snapshots/codex_tui__app__tests__realtime_requests__voice_partial_completed_after_thread_switch.snap
 +++ b/codex-rs/tui/src/app/tests/snapshots/codex_tui__app__tests__realtime_requests__voice_partial_completed_after_thread_switch.snap
 @@ -16,7 +16,7 @@ Restored owner:
@@ -379,12 +413,12 @@ index 37b78583cf020d6bdb6ea4b1d2d2076b44de464a..c91f5db23d716dbb129b7dfe29d5c9a6
    ? for shortcuts
  
 -  >_ OpenAI Codex (v0.0.0)
-+  >_ codEx (v0.179.0)
++  >_ codEx (v0.180.0)
       /tmp/project
  
  › spoken partial completed
 diff --git a/codex-rs/tui/src/app/tests/snapshots/codex_tui__app__tests__realtime_requests__voice_replay_reconciles_matching_captions.snap b/codex-rs/tui/src/app/tests/snapshots/codex_tui__app__tests__realtime_requests__voice_replay_reconciles_matching_captions.snap
-index ac226db60fa94ead614ae055c06521e9fc34f688..d3d0972981a5b3e02921bbb68374d8c12487250c 100644
+index ac226db60fa94ead614ae055c06521e9fc34f688..51c240bcc81afa24e4f3d4c944cbf575fac6028a 100644
 --- a/codex-rs/tui/src/app/tests/snapshots/codex_tui__app__tests__realtime_requests__voice_replay_reconciles_matching_captions.snap
 +++ b/codex-rs/tui/src/app/tests/snapshots/codex_tui__app__tests__realtime_requests__voice_replay_reconciles_matching_captions.snap
 @@ -3,7 +3,7 @@ source: tui/src/app/tests/realtime_requests.rs
@@ -392,12 +426,12 @@ index ac226db60fa94ead614ae055c06521e9fc34f688..d3d0972981a5b3e02921bbb68374d8c1
  ---
  
 -  >_ OpenAI Codex (v0.0.0)
-+  >_ codEx (v0.179.0)
++  >_ codEx (v0.180.0)
       /tmp/project
  
  › show <code> & tests
 diff --git a/codex-rs/tui/src/app/tests/snapshots/codex_tui__app__tests__session_lifecycle_requests__new_session_tests__widget_replacement_preserves_mention_usage_with_history_disabled.snap b/codex-rs/tui/src/app/tests/snapshots/codex_tui__app__tests__session_lifecycle_requests__new_session_tests__widget_replacement_preserves_mention_usage_with_history_disabled.snap
-index 6a47bf2b72c15db36e55aa7f626b9ad94828bbbd..c214e6ae9f8de9cea21ba0ad71954a7ea497f6bc 100644
+index 6a47bf2b72c15db36e55aa7f626b9ad94828bbbd..5ae4e8de284fc303636245322696ddcd1c687243 100644
 --- a/codex-rs/tui/src/app/tests/snapshots/codex_tui__app__tests__session_lifecycle_requests__new_session_tests__widget_replacement_preserves_mention_usage_with_history_disabled.snap
 +++ b/codex-rs/tui/src/app/tests/snapshots/codex_tui__app__tests__session_lifecycle_requests__new_session_tests__widget_replacement_preserves_mention_usage_with_history_disabled.snap
 @@ -2,7 +2,7 @@
@@ -405,12 +439,12 @@ index 6a47bf2b72c15db36e55aa7f626b9ad94828bbbd..c214e6ae9f8de9cea21ba0ad71954a7e
  expression: "normalize_snapshot_paths(render_bottom_popup(&app.chat_widget, 80))"
  ---
 -  >_ OpenAI Codex (v0.0.0)
-+  >_ codEx (v0.179.0)
++  >_ codEx (v<VERSION>)
       /tmp/project
  
  
 diff --git a/codex-rs/tui/src/app/tests/snapshots/codex_tui__app__tests__startup_frame_tests__getting_started_disappears_on_first_submission.snap b/codex-rs/tui/src/app/tests/snapshots/codex_tui__app__tests__startup_frame_tests__getting_started_disappears_on_first_submission.snap
-index bc30d9b583be0a1b6ec403279c714b8448fffa4f..dd9c2031fd634fe19409e6a7e878c9180891e05f 100644
+index bc30d9b583be0a1b6ec403279c714b8448fffa4f..f8b1c6dff187f85caf3fd79d6ee7e05efda71724 100644
 --- a/codex-rs/tui/src/app/tests/snapshots/codex_tui__app__tests__startup_frame_tests__getting_started_disappears_on_first_submission.snap
 +++ b/codex-rs/tui/src/app/tests/snapshots/codex_tui__app__tests__startup_frame_tests__getting_started_disappears_on_first_submission.snap
 @@ -4,7 +4,7 @@ expression: "format!(\"Draft\\n{draft}\\n\\nSubmitted\\n{submitted}\")"
@@ -418,7 +452,7 @@ index bc30d9b583be0a1b6ec403279c714b8448fffa4f..dd9c2031fd634fe19409e6a7e878c918
  Draft
  
 -  >_ OpenAI Codex (v0.0.0)
-+  >_ codEx (v0.179.0)
++  >_ codEx (v<VERSION>)
       /tmp/project
  
    To get started, describe a task or try one of these commands:
@@ -427,12 +461,12 @@ index bc30d9b583be0a1b6ec403279c714b8448fffa4f..dd9c2031fd634fe19409e6a7e878c918
  Submitted
  
 -  >_ OpenAI Codex (v0.0.0)
-+  >_ codEx (v0.179.0)
++  >_ codEx (v<VERSION>)
       /tmp/project
  
  
 diff --git a/codex-rs/tui/src/app/tests/snapshots/codex_tui__app__tests__startup_frame_tests__startup_tip_in_transcript.snap b/codex-rs/tui/src/app/tests/snapshots/codex_tui__app__tests__startup_frame_tests__startup_tip_in_transcript.snap
-index d39259c65be3070205536c1f6403d9778501c83e..04d4b2e9b4a51d81a58e95af1924c0c58e648b5b 100644
+index d39259c65be3070205536c1f6403d9778501c83e..8dd1bf1f60037bb593a4ab6f388a701b0cbce944 100644
 --- a/codex-rs/tui/src/app/tests/snapshots/codex_tui__app__tests__startup_frame_tests__startup_tip_in_transcript.snap
 +++ b/codex-rs/tui/src/app/tests/snapshots/codex_tui__app__tests__startup_frame_tests__startup_tip_in_transcript.snap
 @@ -4,7 +4,7 @@ expression: "normalize_snapshot_paths(normalize_agent_center_snapshot(snapshots.
@@ -440,7 +474,7 @@ index d39259c65be3070205536c1f6403d9778501c83e..04d4b2e9b4a51d81a58e95af1924c0c5
  80 columns
  
 -  >_ OpenAI Codex (v0.0.0)
-+  >_ codEx (v0.179.0)
++  >_ codEx (v<VERSION>)
       /tmp/project
  
  • Conversation continues here.
@@ -449,15 +483,33 @@ index d39259c65be3070205536c1f6403d9778501c83e..04d4b2e9b4a51d81a58e95af1924c0c5
  32 columns
  
 -  >_ OpenAI Codex (v0.0.0)
-+  >_ codEx (v0.179.0)
++  >_ codEx (v<VERSION>)
       /tmp/project
  
  • Conversation continues here.
 diff --git a/codex-rs/tui/src/app/tests/startup_frame_tests.rs b/codex-rs/tui/src/app/tests/startup_frame_tests.rs
-index 02f393c2329202a0f2aaa181f8111613aeb63b48..f961e9b3ae89989d17365fea1696504918ee6af7 100644
+index 4a70be1c20b95842eec3cb4e22557ca88f750bf5..31fa4933b044684db3285f2488f27049c1461754 100644
 --- a/codex-rs/tui/src/app/tests/startup_frame_tests.rs
 +++ b/codex-rs/tui/src/app/tests/startup_frame_tests.rs
-@@ -219,6 +219,10 @@ async fn owned_startup_hides_tip_in_transcript() -> Result<()> {
+@@ -49,6 +49,7 @@ async fn getting_started_disappears_on_first_submission() -> Result<()> {
+             view.transcript_view
+                 .render(area, &mut buffer, &view.transcript_cells);
+             normalize_snapshot_paths(transcript_composer::buffer_text(&buffer).trim_end())
++                .replace(crate::version::CODEX_CLI_VERSION, "<VERSION>")
+         };
+         let draft = render(&mut app);
+         assert_eq!(draft.contains("To get started"), show_tooltips);
+@@ -208,7 +209,8 @@ async fn owned_startup_hides_tip_in_transcript() -> Result<()> {
+     }
+     insta::assert_snapshot!(
+         "startup_tip_in_transcript",
+-        normalize_snapshot_paths(normalize_agent_center_snapshot(snapshots.join("\n\n"))),
++        normalize_snapshot_paths(normalize_agent_center_snapshot(snapshots.join("\n\n")))
++            .replace(crate::version::CODEX_CLI_VERSION, "<VERSION>"),
+     );
+     // The source remains available to terminal scrollback in both presentation modes.
+     for mode in [HistoryRenderMode::Rich, HistoryRenderMode::Raw] {
+@@ -219,6 +221,10 @@ async fn owned_startup_hides_tip_in_transcript() -> Result<()> {
              .collect::<Vec<_>>()
              .join("\n");
          assert!(text.contains("Use /mcp"));
@@ -468,7 +520,7 @@ index 02f393c2329202a0f2aaa181f8111613aeb63b48..f961e9b3ae89989d17365fea16965049
          assert_eq!(text.contains("model:"), mode == HistoryRenderMode::Raw);
          assert!(!text.contains('╭'));
      }
-@@ -302,7 +306,7 @@ async fn owned_startup_preserves_loading_until_resume_replay_is_applied() -> Res
+@@ -303,7 +309,7 @@ async fn owned_startup_preserves_loading_until_resume_replay_is_applied() -> Res
          if has_answer {
              assert!(rendered.contains("Retained answer after resume."));
          } else {
@@ -660,7 +712,7 @@ index ab195e3d1aea7bbd4b3bd68b2eab569a43c2f0cb..0ec86771760947e63e8c84b0b2a4bad0
       /tmp/project
    permissions: YOLO mode
 diff --git a/codex-rs/tui/src/onboarding/snapshots/codex_tui__onboarding__welcome__tests__welcome_logo_160x48.snap b/codex-rs/tui/src/onboarding/snapshots/codex_tui__onboarding__welcome__tests__welcome_logo_160x48.snap
-index b4f744e2d013e52a1e126790073ee0fb4ebd4477..2af14a3d52a249ba3ee6ae83c8ca32e42991c969 100644
+index b4f744e2d013e52a1e126790073ee0fb4ebd4477..6be16d2ea6a115c89edb4da5ffdbeffc5306de02 100644
 --- a/codex-rs/tui/src/onboarding/snapshots/codex_tui__onboarding__welcome__tests__welcome_logo_160x48.snap
 +++ b/codex-rs/tui/src/onboarding/snapshots/codex_tui__onboarding__welcome__tests__welcome_logo_160x48.snap
 @@ -2,6 +2,8 @@
@@ -677,9 +729,9 @@ index b4f744e2d013e52a1e126790073ee0fb4ebd4477..2af14a3d52a249ba3ee6ae83c8ca32e4
  
  
 -  Welcome to Codex, OpenAI's command-line coding agent
-+  Welcome to codEx, a community fork of OpenAI's command-line coding agent
++  Welcome to codEx, a community fork of the original command-line coding agent
 diff --git a/codex-rs/tui/src/onboarding/welcome.rs b/codex-rs/tui/src/onboarding/welcome.rs
-index 127cdfb8b18d6d564ea62ca26502400b8b3ca8ff..e848e69ea4c0a2ffb52839f59b753172fcf56124 100644
+index 127cdfb8b18d6d564ea62ca26502400b8b3ca8ff..b533b0aa38389fdf51f53f60c0dfe6ac429b5790 100644
 --- a/codex-rs/tui/src/onboarding/welcome.rs
 +++ b/codex-rs/tui/src/onboarding/welcome.rs
 @@ -133,8 +133,8 @@ impl WidgetRef for &WelcomeWidget {
@@ -689,7 +741,7 @@ index 127cdfb8b18d6d564ea62ca26502400b8b3ca8ff..e848e69ea4c0a2ffb52839f59b753172
 -            "Codex".bold(),
 -            ", OpenAI's command-line coding agent".into(),
 +            "codEx".bold(),
-+            ", a community fork of OpenAI's command-line coding agent".into(),
++            ", a community fork of the original command-line coding agent".into(),
          ]));
  
          Paragraph::new(lines)
@@ -933,7 +985,7 @@ index 4c5511dccc48d04cf8318c81296c2154c41e8c2a..da74cbc878fe9cd2234171e82db82d1f
          startup_draft_renderable(&pump.header, &pump.bottom_pane, pump.session_action)
              .desired_height(width),
 diff --git a/codex-rs/tui/tests/suite/external_editor_tests.rs b/codex-rs/tui/tests/suite/external_editor_tests.rs
-index c14aaf82b6b3abc048d22664ed2b9be04a20a75b..b72fa5214877530cb07846355fa41a8c9890c6d1 100644
+index d40d0faff11a5ed847165f22371f823a7c83b87b..5ede8aded93a36d6eceed08077188802aa5e5f4c 100644
 --- a/codex-rs/tui/tests/suite/external_editor_tests.rs
 +++ b/codex-rs/tui/tests/suite/external_editor_tests.rs
 @@ -77,7 +77,7 @@ fn external_editors_keep_the_screen_and_return_the_draft() -> Result<()> {
@@ -942,14 +994,14 @@ index c14aaf82b6b3abc048d22664ed2b9be04a20a75b..b72fa5214877530cb07846355fa41a8c
              if fullscreen {
 -                ensure!(terminal.screen_contains("OpenAI Codex"));
 +                ensure!(terminal.screen_contains("codEx"));
-                 ensure!(terminal.screen_contains("GPT-5.6-Terra"));
+                 ensure!(terminal.screen_contains("GPT-5.6 Terra"));
              }
              ensure!(
 diff --git a/codex-rs/tui/tests/suite/focus_palette.rs b/codex-rs/tui/tests/suite/focus_palette.rs
-index bcd4f5d7e00076730ca4d5f2791c59ec91436762..39d5f035054b4a40d10d1ccdf89ef503b31c94da 100644
+index 16eec14e7ae0866e05a72eb198fa268f1cd784cc..61c1093188518ec0676fd5e963bcea1bdc8ccb83 100644
 --- a/codex-rs/tui/tests/suite/focus_palette.rs
 +++ b/codex-rs/tui/tests/suite/focus_palette.rs
-@@ -64,7 +64,7 @@ fn startup_finishes_when_launcher_restores_blocking_input() -> Result<()> {
+@@ -66,7 +66,7 @@ fn startup_finishes_when_launcher_restores_blocking_input() -> Result<()> {
          return Err(std::io::Error::last_os_error().into());
      }
      terminal.write_input(b"\x1b[1;1R")?;
@@ -958,7 +1010,7 @@ index bcd4f5d7e00076730ca4d5f2791c59ec91436762..39d5f035054b4a40d10d1ccdf89ef503
          terminal.ensure_running()?;
          ensure!(Instant::now() < deadline, "startup hung on blocking input");
          terminal.read_output(Duration::from_millis(/*millis*/ 50))?;
-@@ -307,8 +307,7 @@ fn default_owned_screen_entry_paints_before_sync_ends_and_exit_clears_inline_dra
+@@ -309,8 +309,7 @@ fn default_owned_screen_entry_paints_before_sync_ends_and_exit_clears_inline_dra
      first_frame.process(&terminal.output[..end]);
      let first_contents = first_frame.screen().contents();
      ensure!(
@@ -968,7 +1020,7 @@ index bcd4f5d7e00076730ca4d5f2791c59ec91436762..39d5f035054b4a40d10d1ccdf89ef503
          "owned-screen synchronization ended before its first complete loading frame:\n{first_contents}"
      );
      let composer_row = first_contents
-@@ -562,7 +561,7 @@ impl PtyCodex {
+@@ -565,7 +564,7 @@ impl PtyCodex {
              self.read_output(Duration::from_millis(/*millis*/ 50))?;
              self.answer_startup_queries()?;
  
@@ -1011,7 +1063,7 @@ index bcc1ddc376368cd9432f9873c818d17862d054d5..f3566b4c874458eeb6ad76eb439821c0
 +Then rerun the command you just tried.
  To work without the background server, rerun the same command with --no-daemon (including resume or fork and its arguments).
 diff --git a/codex-rs/tui/tests/suite/snapshots/all__suite__focus_palette__sixel_geometry__late_sixel_geometry.snap b/codex-rs/tui/tests/suite/snapshots/all__suite__focus_palette__sixel_geometry__late_sixel_geometry.snap
-index 81757d43933b164a770fd6a4a5127e3714d1df46..d94d2d180521431665f9caa66c4def73b3104bbf 100644
+index 81757d43933b164a770fd6a4a5127e3714d1df46..92a17991d3c670f2ee1289138d2bcc5e8f9cb06b 100644
 --- a/codex-rs/tui/tests/suite/snapshots/all__suite__focus_palette__sixel_geometry__late_sixel_geometry.snap
 +++ b/codex-rs/tui/tests/suite/snapshots/all__suite__focus_palette__sixel_geometry__late_sixel_geometry.snap
 @@ -1,7 +1,6 @@
@@ -1021,5 +1073,5 @@ index 81757d43933b164a770fd6a4a5127e3714d1df46..d94d2d180521431665f9caa66c4def73
  expression: "terminal.screen_contents().lines().filter(|line|\nline.contains(\"palette-draft\") ||\nline.contains(\"PNG ·\")).map(str::trim_end).collect::<Vec<_>>().join(\"\\n\")"
  ---
 -  >_ OpenAI Codex (v0.0.0)                                                     │ PNG · 32 × 24
-+  >_ codEx (v0.179.0)                                                          │ PNG · 32 × 24
++  >_ codEx (v0.180.0)                                                        │ PNG · 32 × 24
  › palette-draft                                                                │

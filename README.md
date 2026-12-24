@@ -16,7 +16,7 @@ This repository follows a **patch-queue model**: it stores only the fork's
 changes as a `git format-patch` series, plus the scripts that rebuild a full
 codex tree from an upstream tag. The code itself lives upstream; `BASE_TAG`
 pins the upstream tag the current patch queue applies to (currently
-`rust-v0.179.0`).
+`rust-v0.180.0`).
 
 ## Installing from a release
 
@@ -91,7 +91,7 @@ curl -fsSL https://raw.githubusercontent.com/NIyueeE/codEx/main/install.sh | sh
 
 Environment overrides:
 
-- `CODEX_RELEASE`: version to install, e.g. `0.179.0` (default: `latest`)
+- `CODEX_RELEASE`: version to install, e.g. `0.180.0` (default: `latest`)
 - `CODEX_INSTALL_DIR`: directory for the `codex` symlink (default: `~/.local/bin`)
 - `CODEX_HOME`: codex home (default: `~/.codex`)
 
@@ -150,45 +150,66 @@ highlighted, **Left** steps to older messages, **Right** steps newer,
   snapshot chain, so conversations never evict each other's snapshots and the
   numbering always matches the picker's transcript ordinals.
   Side-conversation messages and pending steer edits don't create snapshots.
-  Each snapshot contains a `manifest.json` (relative path, size, mtime, object
-  id for every file, plus a prompt excerpt, a full-prompt hash for exact
-  message matching, the snapshot-time `.gitignore` setting, and raw path
-  bytes for non-UTF-8 file names) and the file contents under `files/`.
+  Each snapshot contains a `manifest.json` (relative path, size, mtime,
+  per-path permission mode, and content object id for every file, plus a
+  prompt excerpt, a full-prompt hash for exact message matching, the
+  snapshot-time `.gitignore` setting, the capture timestamp, and raw path
+  bytes for non-UTF-8 file names) and a small `meta.json` sidecar used by the
+  pickers, so opening a picker does not parse every retained file list.
 - Storage is a small **content-addressed store**: each unique file content is
-  saved once under `objects/` and every snapshot's `files/` entries are
-  hardlinks into it. Unchanged files are linked from the previous snapshot
+  streamed once into `objects/` (hashed and copied in one pass) and snapshot
+  manifests reference those objects directly; v4 snapshots do not materialize
+  a per-snapshot `files/` tree, while legacy v2/v3 snapshots that used one
+  remain restorable. Unchanged files reuse the previous snapshot's object
   without being re-read, and identical content from any earlier turn is never
-  stored twice. A conversation's first snapshot also seeds from the newest
-  snapshot of any conversation in the same workspace, so resumed and forked
-  conversations stay cheap.
-- The walk skips `.git` and, by default, respects `.gitignore` files.
+  stored twice. Same-size, same-mtime changes close to the snapshot's capture
+  time are verified by content hash (racy-timestamp protection) instead of
+  being trusted blindly. A conversation's first snapshot also seeds object
+  reuse from the newest snapshot of any conversation in the same workspace, so
+  resumed and forked conversations stay cheap; its change count still reports
+  all captured files because that seed is not its own previous state.
+- The walk skips `.git` directories (root and nested) at traversal time and,
+  by default, respects `.gitignore` files.
 - The most recent **100 snapshots per conversation** are kept by default
-  (configurable via `rewind_max_snapshots`); older ones are pruned per
-  conversation and their unreferenced objects are garbage-collected, and
-  interrupted (manifest-less) snapshot directories are cleaned up.
+  (configurable via `rewind_max_snapshots`); each snapshot prunes only its own
+  conversation chain, and interrupted (manifest-less) snapshot directories are
+  cleaned up. Objects from pruned snapshots are queued in `gc-pending.json`
+  and garbage-collected in batches, so an ordinary turn never scans every
+  retained manifest. Corrupt or unsupported-version manifests pause object
+  collection rather than destroying objects that may still be referenced.
 - Unreadable files are skipped instead of failing the whole snapshot; the
   skipped paths are recorded in the manifest, surfaced in the transcript, and
   left untouched by a later restore. A snapshot that fails outright is also
-  shown in the transcript rather than only logged.
-- Restore copies snapshot files back over the workspace and deletes files that
-  were created after the snapshot. The delete set uses the snapshot-time
-  `.gitignore` setting against the current workspace's `.gitignore` rules, so
-  the confirmation preview and the actual restore always agree. Restored
-  files keep their original mtime so later snapshots stay cheap.
-- Before anything is touched, a restore is preflighted: a missing physical
-  copy, a directory in the way, an unsafe recorded path, or a symbolic link
-  above a target aborts it without modifying anything. A symbolic link at a
-  target path is replaced by the restored regular file (never written
-  through), and read-only targets are replaced atomically via a temporary
-  file and rename.
+  shown in the transcript rather than only logged. Pruning and garbage
+  collection are best effort and never turn an already-written snapshot into
+  a reported failure.
+- Restore copies snapshot objects back over the workspace and deletes files
+  that were created after the snapshot. Files whose size, mtime, and per-path
+  mode already match are left alone. The delete set uses the snapshot-time
+  `.gitignore` setting against the current workspace's `.gitignore` rules, and
+  deletions are skipped if `.gitignore` contents changed since the snapshot (a
+  newly un-ignored path was invisible at snapshot time and must not be
+  deleted). The confirmation preview and actual restore always agree.
+  Restored files keep their original mtime and permission mode, and the
+  timestamp is applied to the temporary file before the final mode so later
+  snapshots stay cheap even for read-only files.
+- Before anything is touched, a restore is preflighted: a missing content
+  object, an unsafe recorded path or object id, a directory in the way, or a
+  symbolic link above a target aborts it without modifying anything (ancestor
+  checks are memoized per directory). A symbolic link or other non-regular
+  file at a target path is replaced by the restored regular file (never
+  written through), and restore writes go through a temporary file excluded
+  from snapshot walks and renamed atomically into place after the mode is
+  applied.
 - The **Files only** picker lists snapshots from all conversations (each
   labeled with a short conversation id and its per-turn change count), and
-  file restore is refused while a task is running. Every restore is preceded
-  by a dry-run preview that reports the files that would be restored and
-  deleted (and is skipped entirely when nothing would change). When a
-  conversation rewind has to search other conversations for the matching
-  snapshot, ambiguous matches (the same prompt in more than one conversation)
-  decline to restore files rather than guessing.
+  file restore is refused while a task is running or a side conversation is
+  active. Every restore is preceded by a dry-run preview that reports the
+  files that would be restored and deleted (and is skipped entirely when
+  nothing would change); preview computes both counts in a single workspace
+  walk. When a conversation rewind has to search other conversations for the
+  matching snapshot, ambiguous matches (the same prompt in more than one
+  conversation) decline to restore files rather than guessing.
 
 **Configuration** (`config.toml` under the codEx data directory):
 
@@ -213,15 +234,17 @@ rewind_max_snapshots = 200       # keep 200 snapshots per conversation
   matching file state.
 - A workspace that cannot be captured within the bound is left without a
   snapshot for that turn. The transcript says so once and the capture is not
-  retried for the rest of the session, so `/rewind` still reverts the
-  conversation but not the files.
+  retried for the rest of that workspace; changing to a different working
+  directory gives the new workspace its own chance. `/rewind` still reverts
+  the conversation but not the files for the skipped turn.
 - Snapshots treat a file as unchanged when its size and modification time
-  match the previous snapshot; content changes that preserve both (for
-  example `touch -r`) are not detected. The capture runs on its own thread and
-  the input path waits for it only up to a fixed bound, so it still reflects
-  the state before the turn's file writes whenever it finishes in time, which
-  is every workspace of ordinary size, without the interface freezing while a
-  large tree is walked.
+  match the previous snapshot, except that files touched close to the
+  snapshot's capture time are verified by content hash. Content changes that
+  deliberately preserve an old size and mtime (for example `touch -r`) are
+  not detected. The capture runs on its own thread and the input path waits
+  for it only up to a fixed bound, so it still reflects the state before the
+  turn's file writes whenever it finishes in time, which is every workspace of
+  ordinary size, without the interface freezing while a large tree is walked.
 - Restore overwrites the current contents of affected files and deletes files
   that were created after the snapshot; edits made after the snapshot are not
   preserved.
@@ -356,11 +379,11 @@ authorize sandbox IPC on the same machine.
 ### Branding
 
 - `codex --version` prints
-  `codEx 0.179.0 (codEx fork, https://github.com/NIyueeE/codEx)`; the status
+  `codEx 0.180.0 (codEx fork, https://github.com/NIyueeE/codEx)`; the status
   bar shows `codEx <version>`.
 - The TUI welcome screen, session header, and status header display `codEx`;
   tips reference `codEx` as well.
-- The version number itself **matches the upstream base tag** (e.g. `0.179.0`),
+- The version number itself **matches the upstream base tag** (e.g. `0.180.0`),
   so version parsing stays plain semver and fork release tags stay clean.
 
 ### Release & CI (Linux CI + Windows check)
@@ -435,7 +458,7 @@ commit):
 
 | Piece | Purpose |
 | --- | --- |
-| `BASE_TAG` | upstream tag the patch queue applies to (e.g. `rust-v0.179.0`) |
+| `BASE_TAG` | upstream tag the patch queue applies to (e.g. `rust-v0.180.0`) |
 | `patches/` | one `git format-patch` per feature module, in fixed order |
 | `scripts/patch-modules.conf` | the module manifest: order, subjects, and file ownership |
 | `scripts/check-patch-modules.sh` | machine-checks the manifest against the tree and `patches/` |
@@ -497,20 +520,20 @@ cargo build --release --bin codex
 ## Upgrading to a new upstream tag
 
 ```sh
-bash scripts/update.sh rust-v0.179.0
+bash scripts/update.sh rust-v0.180.0
 ```
 
 `update.sh` clones the new tag into `update-work/`, applies the patch queue
 with `git am --3way`, then runs the same checks as CI (build, `cargo fmt
 --check`, and the `codex-tui`/`codex-core` nextest runs) from the `codex-rs`
 workspace. It accepts the tag with or without the `rust-v` prefix
-(`rust-v0.179.0` or `0.179.0`). If a patch conflicts, resolve it in
+(`rust-v0.180.0` or `0.180.0`). If a patch conflicts, resolve it in
 `update-work/` (`git am --continue`), then regenerate with
-`bash scripts/gen-patches.sh rust-v0.179.0` from inside the bootstrapped tree
+`bash scripts/gen-patches.sh rust-v0.180.0` from inside the bootstrapped tree
 (the slim repo has no upstream history, so the script refuses to run there).
 The patch queue never changes version numbers; fork releases keep the
 upstream semver and are tagged `rust-v<version>` (for example
-`rust-v0.179.0`), and the release workflow publishes
+`rust-v0.180.0`), and the release workflow publishes
 `codex-<target>.tar.gz` + sha256 checksums.
 
 ## License

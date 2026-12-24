@@ -1,4 +1,4 @@
-From b59b69956899bc8868846d46837c14a960942842 Mon Sep 17 00:00:00 2001
+From 6104f04c1b75da1784a95728cf90e8466c0b2aef Mon Sep 17 00:00:00 2001
 From: ref <ref@localhost>
 Date: Sat, 3 Oct 2026 03:22:22 +0000
 Subject: rewind: add /rewind conversation and workspace rollback
@@ -10,32 +10,32 @@ Subject: rewind: add /rewind conversation and workspace rollback
  .../core/src/config/runtime_settings_tests.rs |   39 +
  codex-rs/thread-manager-sample/src/main.rs    |    3 +
  codex-rs/tui/Cargo.toml                       |    1 +
- codex-rs/tui/src/app/event_dispatch.rs        |   42 +-
+ codex-rs/tui/src/app/event_dispatch.rs        |   65 +-
  codex-rs/tui/src/app/history_ui.rs            |   94 +-
  codex-rs/tui/src/app/history_ui_tests.rs      |   34 +-
  .../tui/src/app/owned_transcript_tests.rs     |   60 +-
  codex-rs/tui/src/app/session_lifecycle.rs     |    5 +
  ...ts__desktop_thread_open_error_history.snap |    5 -
  ..._tests__desktop_thread_opened_history.snap |    5 -
- codex-rs/tui/src/app/tests.rs                 |  642 +++++++-
+ codex-rs/tui/src/app/tests.rs                 |  724 +++++-
  codex-rs/tui/src/app/tests/turn_submission.rs |   14 +-
- codex-rs/tui/src/app_backtrack.rs             |  149 +-
+ codex-rs/tui/src/app_backtrack.rs             |  166 +-
  codex-rs/tui/src/app_backtrack/browsing.rs    |    2 +-
- codex-rs/tui/src/app_event.rs                 |   61 +-
- codex-rs/tui/src/chatwidget.rs                |   23 +-
- codex-rs/tui/src/chatwidget/input_queue.rs    |    9 +
- .../tui/src/chatwidget/input_submission.rs    |  138 ++
+ codex-rs/tui/src/app_event.rs                 |   64 +-
+ codex-rs/tui/src/chatwidget.rs                |   29 +-
+ codex-rs/tui/src/chatwidget/input_queue.rs    |   37 +
+ .../tui/src/chatwidget/input_submission.rs    |  142 ++
  codex-rs/tui/src/chatwidget/slash_dispatch.rs |   20 +-
  ...hatwidget__tests__rewind_scope_picker.snap |   15 +
  .../tui/src/chatwidget/tests/app_server.rs    |    3 +
- .../chatwidget/tests/composer_submission.rs   |   97 +-
+ .../chatwidget/tests/composer_submission.rs   |   98 +-
  .../src/chatwidget/tests/slash_commands.rs    |   45 +-
- codex-rs/tui/src/rewind/actions.rs            |  392 +++++
- codex-rs/tui/src/rewind/mod.rs                | 1403 +++++++++++++++++
- codex-rs/tui/src/rewind/rewind_tests.rs       | 1240 +++++++++++++++
+ codex-rs/tui/src/rewind/actions.rs            |  463 ++++
+ codex-rs/tui/src/rewind/mod.rs                | 2183 +++++++++++++++++
+ codex-rs/tui/src/rewind/rewind_tests.rs       | 1517 ++++++++++++
  codex-rs/tui/src/slash_command.rs             |   17 +-
  codex-rs/tui/tests/suite/worktree_stack.rs    |   20 +-
- 31 files changed, 4302 insertions(+), 353 deletions(-)
+ 31 files changed, 5591 insertions(+), 356 deletions(-)
  delete mode 100644 codex-rs/tui/src/app/snapshots/codex_tui__app__history_ui__tests__desktop_thread_open_error_history.snap
  delete mode 100644 codex-rs/tui/src/app/snapshots/codex_tui__app__history_ui__tests__desktop_thread_opened_history.snap
  create mode 100644 codex-rs/tui/src/chatwidget/snapshots/codex_tui__chatwidget__tests__rewind_scope_picker.snap
@@ -44,7 +44,7 @@ Subject: rewind: add /rewind conversation and workspace rollback
  create mode 100644 codex-rs/tui/src/rewind/rewind_tests.rs
 
 diff --git a/codex-rs/config/src/config_toml.rs b/codex-rs/config/src/config_toml.rs
-index 9286b12f58a22b7199a190cdaeca3bc0a09bc785..c7ce91f62189638180dbe226d0de1aa416bffeb9 100644
+index b876e30558a38220c61b82437209fca24d25f95e..b2760a8ec8a9314b5ef9c7e3ade7806d9dee0efd 100644
 --- a/codex-rs/config/src/config_toml.rs
 +++ b/codex-rs/config/src/config_toml.rs
 @@ -550,10 +550,25 @@ pub struct ConfigToml {
@@ -76,10 +76,10 @@ index 9286b12f58a22b7199a190cdaeca3bc0a09bc785..c7ce91f62189638180dbe226d0de1aa4
      pub disable_paste_burst: Option<bool>,
  
 diff --git a/codex-rs/core/config.schema.json b/codex-rs/core/config.schema.json
-index 5a2f642e56caedc7cefbbd4f24e5a26ae3146afe..6d82f066c9b89d325d3512382aebd9a328cf6dec 100644
+index b55511f2400aa76354d1dcec1b493f6afb59b616..c2f0f97ee0c5dafd674d17d1359f1073cde438f4 100644
 --- a/codex-rs/core/config.schema.json
 +++ b/codex-rs/core/config.schema.json
-@@ -3657,6 +3657,18 @@
+@@ -3761,6 +3761,18 @@
            "description": "Full URL of the provider's current-user spend endpoint (typically /v1/usage/me). Only configure a trusted endpoint. Reads use the provider's credentials. When omitted, account/rateLimits/read keeps its existing account backend.",
            "type": "string"
          },
@@ -98,7 +98,7 @@ index 5a2f642e56caedc7cefbbd4f24e5a26ae3146afe..6d82f066c9b89d325d3512382aebd9a3
          "websocket_connect_timeout_ms": {
            "description": "Maximum time (in milliseconds) to wait for a websocket connection attempt before treating it as failed.",
            "format": "uint64",
-@@ -8426,7 +8438,7 @@
+@@ -8540,7 +8552,7 @@
        "type": "string"
      },
      "check_for_update_on_startup": {
@@ -107,7 +107,7 @@ index 5a2f642e56caedc7cefbbd4f24e5a26ae3146afe..6d82f066c9b89d325d3512382aebd9a3
        "type": "boolean"
      },
      "cli_auth_credentials_store": {
-@@ -9707,6 +9719,21 @@
+@@ -9824,6 +9836,21 @@
        "description": "Review model override used by the `/review` feature.",
        "type": "string"
      },
@@ -130,10 +130,10 @@ index 5a2f642e56caedc7cefbbd4f24e5a26ae3146afe..6d82f066c9b89d325d3512382aebd9a3
        "allOf": [
          {
 diff --git a/codex-rs/core/src/config/mod.rs b/codex-rs/core/src/config/mod.rs
-index befb51e8a7ebe516cbf3986b50092ad6c2f93805..a8b50bd3b2a299ac2f095c7ac8701b16e948906f 100644
+index 0a0afddc1b595df4df78e32c62fa5c5c874a5544..353fbcfd9c89d4927286bfbf102b3dc5675026db 100644
 --- a/codex-rs/core/src/config/mod.rs
 +++ b/codex-rs/core/src/config/mod.rs
-@@ -1278,10 +1278,24 @@ pub struct Config {
+@@ -1281,10 +1281,24 @@ pub struct Config {
      pub notices: Notice,
  
      /// When `true`, checks for Codex updates on startup and surfaces update prompts.
@@ -160,7 +160,7 @@ index befb51e8a7ebe516cbf3986b50092ad6c2f93805..a8b50bd3b2a299ac2f095c7ac8701b16
      /// When true, disables burst-paste detection for typed input entirely.
      /// All characters are inserted as they are received, and no buffering
      /// or placeholder replacement will occur for fast keypress bursts.
-@@ -4684,7 +4698,13 @@ impl Config {
+@@ -4689,7 +4703,13 @@ impl Config {
          let compact_prompt = compact_prompt.or(file_compact_prompt);
          let review_model = override_review_model.or(cfg.review_model);
  
@@ -175,7 +175,7 @@ index befb51e8a7ebe516cbf3986b50092ad6c2f93805..a8b50bd3b2a299ac2f095c7ac8701b16
          let model_catalog = load_model_catalog(cfg.model_catalog_json.clone())?;
  
          let log_dir = cfg
-@@ -5144,6 +5164,9 @@ impl Config {
+@@ -5178,6 +5198,9 @@ impl Config {
              active_project,
              notices,
              check_for_update_on_startup,
@@ -186,10 +186,10 @@ index befb51e8a7ebe516cbf3986b50092ad6c2f93805..a8b50bd3b2a299ac2f095c7ac8701b16
                  .tui
                  .as_ref()
 diff --git a/codex-rs/core/src/config/runtime_settings_tests.rs b/codex-rs/core/src/config/runtime_settings_tests.rs
-index ce06ae3373b6c5b790210cff82721a56c679ba88..8f50a455ec5dd7134afff9d16f3db4ea415a3586 100644
+index 6a03998055afe029fc69e209f0b42afc0da8d41a..9b391ef34f9d51044962a483fcb74f7096efc12c 100644
 --- a/codex-rs/core/src/config/runtime_settings_tests.rs
 +++ b/codex-rs/core/src/config/runtime_settings_tests.rs
-@@ -1865,3 +1865,42 @@ async fn async_compaction_config() {
+@@ -1932,3 +1932,42 @@ async fn async_compaction_config() {
          assert_eq!(actual, expected, "{settings}");
      }
  }
@@ -233,10 +233,10 @@ index ce06ae3373b6c5b790210cff82721a56c679ba88..8f50a455ec5dd7134afff9d16f3db4ea
 +    Ok(())
 +}
 diff --git a/codex-rs/thread-manager-sample/src/main.rs b/codex-rs/thread-manager-sample/src/main.rs
-index 74ab1879fabb80962612d6d7a7d9e11ef9ab78cb..4a81db6c890cc498933ef9b148f2605b6a053872 100644
+index 9a03140e00f89ad12f2834810ff480ce6644f03c..0867ac874d993f12ae70bd92224380db23ac30e8 100644
 --- a/codex-rs/thread-manager-sample/src/main.rs
 +++ b/codex-rs/thread-manager-sample/src/main.rs
-@@ -422,6 +422,9 @@ async fn new_config(
+@@ -424,6 +424,9 @@ async fn new_config(
          active_project: ProjectConfig { trust_level: None },
          notices: Notice::default(),
          check_for_update_on_startup: false,
@@ -259,10 +259,24 @@ index 8ce18094e2fcab0d86b90b3485de0fcd816b4d01..8cb3766344fac0f9d8f2612957e042f6
  lazy_static = { workspace = true }
  pathdiff = { workspace = true }
 diff --git a/codex-rs/tui/src/app/event_dispatch.rs b/codex-rs/tui/src/app/event_dispatch.rs
-index 5234c601d8f0884e8a6bd1db9d96ddd4e5960bcd..32be60aa62f49f0d5840d8198f72e5caf08cb37f 100644
+index 6b4b882e8f30ae4078fc992c7a3b261b83dca504..a45df8a56a0de33ab35c5f25372bc8c31b0016a9 100644
 --- a/codex-rs/tui/src/app/event_dispatch.rs
 +++ b/codex-rs/tui/src/app/event_dispatch.rs
-@@ -347,7 +347,6 @@ impl App {
+@@ -43,6 +43,13 @@ impl App {
+             self.pending_input_drain = Some(transition);
+             return;
+         }
++        // A `/rewind` file restore must finish before input is unblocked: the
++        // restore is only safe while no new turn owns the workspace, and the
++        // reverted conversation must not accept a prompt that races it.
++        let pending_rewind_restore = self.backtrack.pending_rewind_restore.take();
++        if let Some(request) = pending_rewind_restore {
++            self.rewind_restore_files(request.thread_id, request.index, request.prompt);
++        }
+         self.pending_input_drain = None;
+         if let ThreadTransition::PromptReverted(thread_id) = transition
+             && self.chat_widget.thread_id() == Some(thread_id)
+@@ -350,7 +357,6 @@ impl App {
                  };
                  self.open_daemon_menu(policy_error.as_deref());
              }
@@ -270,7 +284,7 @@ index 5234c601d8f0884e8a6bd1db9d96ddd4e5960bcd..32be60aa62f49f0d5840d8198f72e5ca
              AppEvent::ConfirmDaemonRestart => self.confirm_daemon_restart(),
              AppEvent::RunDaemonRestart => {
                  if self.chat_widget.remote_connection.as_ref().is_some_and(|connection| connection.is_managed_daemon)
-@@ -761,6 +760,37 @@ impl App {
+@@ -764,6 +770,40 @@ impl App {
              AppEvent::OpenResumePicker => {
                  self.pending_open_resume_picker = true;
              }
@@ -280,6 +294,13 @@ index 5234c601d8f0884e8a6bd1db9d96ddd4e5960bcd..32be60aa62f49f0d5840d8198f72e5ca
 +                        "/rewind is disabled. Set `rewind_enabled = true` in config.toml to enable it."
 +                            .to_string(),
 +                    );
++                    self.chat_widget.maybe_send_next_queued_input();
++                    return Ok(AppRunControl::Continue);
++                }
++                // Do not open the scope picker while a side conversation is
++                // active or a turn is running: the picker's actions would open
++                // a picker or confirmation that can only refuse them later.
++                if self.rewind_blocked_notice() {
 +                    self.chat_widget.maybe_send_next_queued_input();
 +                    return Ok(AppRunControl::Continue);
 +                }
@@ -301,14 +322,10 @@ index 5234c601d8f0884e8a6bd1db9d96ddd4e5960bcd..32be60aa62f49f0d5840d8198f72e5ca
 +            AppEvent::RewindRestoreSnapshot { thread_id, index } => {
 +                self.rewind_restore_snapshot(&thread_id, index);
 +            }
-+            AppEvent::RewindRestoreFiles(request) => {
-+                self.rewind_restore_files(request.thread_id, request.index, request.prompt);
-+                tui.frame_requester().schedule_frame();
-+            }
              AppEvent::OpenExternalAgentConfigMigration => {
                  let cwd = if self.chat_widget.thread_id().is_some()
                      || !app_server.uses_remote_workspace()
-@@ -1079,6 +1109,7 @@ impl App {
+@@ -1082,6 +1122,7 @@ impl App {
                  thread_id,
                  selected_cell,
                  mut prompt,
@@ -316,20 +333,48 @@ index 5234c601d8f0884e8a6bd1db9d96ddd4e5960bcd..32be60aa62f49f0d5840d8198f72e5ca
              } => {
                  if self.chat_widget.thread_id() != Some(thread_id) {
                      return Ok(AppRunControl::Continue);
-@@ -1226,6 +1257,12 @@ impl App {
+@@ -1225,17 +1266,26 @@ impl App {
+                 self.activate_thread_channel(thread_id).await;
+                 // Apply the trim after any transcript inserts produced by shutdown notifications.
+                 // The existing reset barrier keeps terminal input blocked until then.
++                // The `/rewind` file restore rides this same event: the trim
++                // handler runs it after truncating the transcript and before
++                // input is unblocked, so no new turn can start between the
++                // conversation revert and the workspace restore.
+                 self.pending_thread_switch_resets += 1;
                  self.app_event_tx.send(AppEvent::FinishPromptRevert {
-                     thread_id, nth_user_message,
+-                    thread_id, nth_user_message,
++                    thread_id,
++                    nth_user_message,
++                    restore_files,
                  });
-+                if let Some(request) = restore_files {
-+                    // The workspace is rolled back only after the conversation revert was
-+                    // confirmed, so a failed rewind never restores files on its own. The
-+                    // restore runs as its own event, after the transcript trim above.
-+                    self.app_event_tx.send(AppEvent::RewindRestoreFiles(request));
-+                }
              }
-             AppEvent::FinishPromptRevert { thread_id, nth_user_message } => {
+-            AppEvent::FinishPromptRevert { thread_id, nth_user_message } => {
++            AppEvent::FinishPromptRevert { thread_id, nth_user_message, restore_files } => {
                  self.pending_thread_switch_resets -= 1;
-@@ -1816,9 +1853,6 @@ impl App {
++                // Keep the restore even if the view moved on: the file half of
++                // the rewind is independent of the transcript trim.
++                self.backtrack.pending_rewind_restore = restore_files;
+                 if self.chat_widget.thread_id() == Some(thread_id) {
+                     if let Some(index) = crate::app_backtrack::nth_user_position(&self.transcript_cells, nth_user_message) {
+                         self.transcript_cells.truncate(index);
+-                self.retain_native_history();
++                        self.retain_native_history();
+                     }
+                     self.transcript_view = Default::default();
+                     self.scrollback_has_older_history = app_server.has_older_history(thread_id);
+@@ -1244,6 +1294,10 @@ impl App {
+                     // Input was blocked through the transcript reset. A queued Enter must
+                     // not submit the prompt we just restored for editing.
+                     self.finish_thread_input_drain(tui, ThreadTransition::PromptReverted(thread_id));
++                } else if let Some(request) = self.backtrack.pending_rewind_restore.take() {
++                    // The view moved on before the trim; the workspace restore
++                    // is independent of the transcript and must still happen.
++                    self.rewind_restore_files(request.thread_id, request.index, request.prompt);
+                 }
+             }
+             AppEvent::BeginInitialHistoryReplayBuffer => {
+@@ -1848,9 +1902,6 @@ impl App {
              AppEvent::OpenUrlInBrowser { url } => {
                  self.open_url_in_browser(url);
              }
@@ -511,10 +556,10 @@ index 850919f325548c972deb52c1d74ad22c0d826d06..88eb5b7036f895d9ddcf12c5a666192b
  async fn viewed_image_links_follow_workspace_locality() -> Result<()> {
      let dir = tempfile::tempdir()?;
 diff --git a/codex-rs/tui/src/app/owned_transcript_tests.rs b/codex-rs/tui/src/app/owned_transcript_tests.rs
-index 8519c43f94b68926a0b8429b0af0f6c8c546e31a..31b932aa77c9c9f58a9250f092c4b9ce341c6b60 100644
+index f5ae3edc1edbe59e24faafdc2ec432ae1652fc58..223e4c261f5c8bdeb959cd328baff2ae7980111b 100644
 --- a/codex-rs/tui/src/app/owned_transcript_tests.rs
 +++ b/codex-rs/tui/src/app/owned_transcript_tests.rs
-@@ -905,7 +905,7 @@ async fn owned_transcript_keeps_text_out_of_the_pet_columns() -> Result<()> {
+@@ -996,7 +996,7 @@ async fn owned_transcript_keeps_text_out_of_the_pet_columns() -> Result<()> {
  
  #[tokio::test]
  async fn owned_details_escape_interrupts_work_without_starting_backtrack() -> Result<()> {
@@ -523,7 +568,7 @@ index 8519c43f94b68926a0b8429b0af0f6c8c546e31a..31b932aa77c9c9f58a9250f092c4b9ce
      let thread_id = ThreadId::new();
      attach_thread(&mut app, thread_id);
      app.transcript_cells = vec![user_cell("historical prompt")];
-@@ -933,14 +933,19 @@ async fn owned_details_escape_interrupts_work_without_starting_backtrack() -> Re
+@@ -1024,14 +1024,19 @@ async fn owned_details_escape_interrupts_work_without_starting_backtrack() -> Re
          }),
          /*replay_kind*/ None,
      );
@@ -551,7 +596,7 @@ index 8519c43f94b68926a0b8429b0af0f6c8c546e31a..31b932aa77c9c9f58a9250f092c4b9ce
          .count();
      assert_eq!(
          (
-@@ -951,6 +956,11 @@ async fn owned_details_escape_interrupts_work_without_starting_backtrack() -> Re
+@@ -1042,6 +1047,11 @@ async fn owned_details_escape_interrupts_work_without_starting_backtrack() -> Re
          ),
          (1, false, true, "draft survives interrupt".to_string()),
      );
@@ -563,7 +608,7 @@ index 8519c43f94b68926a0b8429b0af0f6c8c546e31a..31b932aa77c9c9f58a9250f092c4b9ce
      tui.set_owned_screen(/*owned*/ false)?;
      app_server.shutdown().await?;
      Ok(())
-@@ -987,6 +997,7 @@ async fn owned_backtrack_keys_edit_the_selected_prompt_and_restore_compact_view(
+@@ -1078,6 +1088,7 @@ async fn owned_backtrack_keys_edit_the_selected_prompt_and_restore_compact_view(
              thread_id,
              selected_cell,
              prompt,
@@ -571,7 +616,7 @@ index 8519c43f94b68926a0b8429b0af0f6c8c546e31a..31b932aa77c9c9f58a9250f092c4b9ce
          } => Some((
              thread_id,
              Arc::ptr_eq(&selected_cell, &app.transcript_cells[1]),
-@@ -1179,7 +1190,8 @@ async fn owned_search_and_selection_consume_input_before_composer_and_backtrack(
+@@ -1270,7 +1281,8 @@ async fn owned_search_and_selection_consume_input_before_composer_and_backtrack(
      assert!(app.handle_owned_transcript_event(&mut tui, &mut app_server, &escape)?);
      assert!(app.transcript_view.is_following());
      assert!(!app.backtrack.overlay_preview_active);
@@ -581,7 +626,7 @@ index 8519c43f94b68926a0b8429b0af0f6c8c546e31a..31b932aa77c9c9f58a9250f092c4b9ce
      assert!(!app.backtrack.overlay_preview_active);
      assert_eq!(
          app.chat_widget.composer_text_with_pending(),
-@@ -1711,12 +1723,19 @@ async fn offline_backtrack_keeps_the_preview_and_draft_without_reverting() -> Re
+@@ -1802,12 +1814,19 @@ async fn offline_backtrack_keeps_the_preview_and_draft_without_reverting() -> Re
          let mut tui = crate::tui::test_support::make_test_tui()?;
          tui.set_owned_screen(owned)?;
          app.open_transcript_overlay(&mut tui);
@@ -607,7 +652,7 @@ index 8519c43f94b68926a0b8429b0af0f6c8c546e31a..31b932aa77c9c9f58a9250f092c4b9ce
          app.chat_widget
              .apply_external_edit("offline draft".to_string());
          app.reconnect.offline = true;
-@@ -1929,10 +1948,19 @@ async fn double_escape_browses_prompts_without_reverting_and_explains_editing()
+@@ -2020,10 +2039,19 @@ async fn double_escape_browses_prompts_without_reverting_and_explains_editing()
      tui.set_owned_screen(/*owned*/ true)?;
      let size = Size::new(/*width*/ 80, /*height*/ 16);
      app.render_owned_transcript(&mut tui, size)?;
@@ -628,7 +673,7 @@ index 8519c43f94b68926a0b8429b0af0f6c8c546e31a..31b932aa77c9c9f58a9250f092c4b9ce
      assert_eq!(app.backtrack.nth_user_message, 2);
      for key in [
 diff --git a/codex-rs/tui/src/app/session_lifecycle.rs b/codex-rs/tui/src/app/session_lifecycle.rs
-index 57c12ed2d8708dac0084923b4cb2684949de4d41..1d414fb7ae367913eb1610a72c240d7129dd9c50 100644
+index 9846c3299662dd511ca9ddd039781b0d6cd4219d..29831ad500fad8157f4999811417c9d17b260677 100644
 --- a/codex-rs/tui/src/app/session_lifecycle.rs
 +++ b/codex-rs/tui/src/app/session_lifecycle.rs
 @@ -1967,6 +1967,11 @@ impl App {
@@ -666,10 +711,10 @@ index 8e34f8e8a64508e0ac897e8a6eab8bea1b429015..00000000000000000000000000000000
 ----
 -• Opened this session in the Desktop app.
 diff --git a/codex-rs/tui/src/app/tests.rs b/codex-rs/tui/src/app/tests.rs
-index 66d1c1846c7de334e632be72d114face26b14d6f..1c25cda1624d509cef0b16c88164ffe7655e5ab2 100644
+index 9f7f819e0fbabfc8131612b9c84cf5fcd636b787..29ceb39b9983412c45dceb02fa56abaf9877d15d 100644
 --- a/codex-rs/tui/src/app/tests.rs
 +++ b/codex-rs/tui/src/app/tests.rs
-@@ -9089,7 +9089,7 @@ async fn ctrl_l_preserves_the_transcript_and_draft_after_clearing_the_screen() -
+@@ -9091,7 +9091,7 @@ async fn ctrl_l_preserves_the_transcript_and_draft_after_clearing_the_screen() -
      let compact = transcript_composer::buffer_text(
          crate::custom_terminal::test_support::last_rendered_buffer(&tui.terminal),
      );
@@ -678,7 +723,7 @@ index 66d1c1846c7de334e632be72d114face26b14d6f..1c25cda1624d509cef0b16c88164ffe7
      assert!(compact.contains("New exchange"));
      assert!(!compact.contains("Earlier exchange"));
      let ctrl_t = KeyEvent::new(KeyCode::Char('t'), KeyModifiers::CONTROL);
-@@ -9214,7 +9214,6 @@ async fn make_test_app() -> Box<App> {
+@@ -9216,7 +9216,6 @@ async fn make_test_app() -> Box<App> {
          daemon_cli_executable: None,
          pending_update_action: None,
          daemon_restart: None,
@@ -686,7 +731,7 @@ index 66d1c1846c7de334e632be72d114face26b14d6f..1c25cda1624d509cef0b16c88164ffe7
          pending_shutdown_exit_thread_id: None,
          windows_sandbox: WindowsSandboxState::default(),
          threads: Default::default(),
-@@ -9327,7 +9326,6 @@ pub(super) async fn make_test_app_with_channels() -> (
+@@ -9329,7 +9328,6 @@ pub(super) async fn make_test_app_with_channels() -> (
              daemon_cli_executable: None,
              pending_update_action: None,
              daemon_restart: None,
@@ -694,7 +739,7 @@ index 66d1c1846c7de334e632be72d114face26b14d6f..1c25cda1624d509cef0b16c88164ffe7
              pending_shutdown_exit_thread_id: None,
              windows_sandbox: WindowsSandboxState::default(),
              threads: Default::default(),
-@@ -11052,13 +11050,9 @@ async fn backtrack_selection_preserves_selected_prompt_and_requests_branch() {
+@@ -11055,13 +11053,9 @@ async fn backtrack_selection_preserves_selected_prompt_and_requests_branch() {
          rollout_path: Some(PathBuf::new()),
      });
  
@@ -711,7 +756,7 @@ index 66d1c1846c7de334e632be72d114face26b14d6f..1c25cda1624d509cef0b16c88164ffe7
      let expected = BacktrackSelection {
          thread_id: base_id,
          nth_user_message: 1,
-@@ -11085,6 +11079,7 @@ async fn backtrack_selection_preserves_selected_prompt_and_requests_branch() {
+@@ -11088,6 +11082,7 @@ async fn backtrack_selection_preserves_selected_prompt_and_requests_branch() {
              thread_id,
              selected_cell,
              prompt,
@@ -719,7 +764,7 @@ index 66d1c1846c7de334e632be72d114face26b14d6f..1c25cda1624d509cef0b16c88164ffe7
          } if thread_id == expected.thread_id
              && Arc::ptr_eq(&selected_cell, &app.transcript_cells[nth_user_position(&app.transcript_cells, expected.nth_user_message).unwrap()])
              && prompt == expected.prompt
-@@ -11122,6 +11117,577 @@ async fn backtrack_branch_failure_restores_selected_prompt_snapshot() {
+@@ -11125,6 +11120,659 @@ async fn backtrack_branch_failure_restores_selected_prompt_snapshot() {
      );
  }
  
@@ -926,8 +971,10 @@ index 66d1c1846c7de334e632be72d114face26b14d6f..1c25cda1624d509cef0b16c88164ffe7
 +        },
 +    )
 +    .await?;
-+    // The handler queues the reverted thread's replay and the deferred file
-+    // restore as app events; run them like the real main loop would.
++    // The handler queues the reverted thread's replay and the transcript trim
++    // as app events. The file restore is carried by that trim event and runs
++    // before input is unblocked; run the queued events like the real main loop
++    // would.
 +    while let Ok(event) = app_event_rx.try_recv() {
 +        app.handle_event(&mut tui, &mut app_server, event).await?;
 +    }
@@ -1166,6 +1213,86 @@ index 66d1c1846c7de334e632be72d114face26b14d6f..1c25cda1624d509cef0b16c88164ffe7
 +}
 +
 +#[tokio::test]
++async fn rewind_entry_points_refuse_while_a_task_is_running() -> Result<()> {
++    let (mut app, mut app_event_rx, _op_rx) = make_test_app_with_channels().await;
++    let mut tui = crate::tui::test_support::make_test_tui().expect("test tui");
++    let mut app_server = crate::start_embedded_app_server_for_picker(&app.config)
++        .await
++        .expect("embedded app server");
++
++    app.chat_widget.set_task_running_for_test(/*running*/ true);
++
++    // Every entry point refuses without opening any picker and explains why.
++    for event in [
++        AppEvent::OpenRewindPicker,
++        AppEvent::OpenRewindMessagePicker {
++            restore_files: true,
++        },
++        AppEvent::OpenRewindSnapshotPicker,
++    ] {
++        let _ = app.handle_event(&mut tui, &mut app_server, event).await;
++    }
++
++    assert!(!app.chat_widget.has_active_modal());
++    assert!(app.overlay.is_none());
++    let messages = std::iter::from_fn(|| app_event_rx.try_recv().ok())
++        .filter_map(|event| match event {
++            AppEvent::InsertHistoryCell(cell) => {
++                Some(lines_to_single_string(&cell.display_lines(/*width*/ 120)))
++            }
++            _ => None,
++        })
++        .collect::<Vec<_>>()
++        .join("\n");
++    assert!(
++        messages.contains("Cannot rewind while a task is running"),
++        "every rewind entry point should report the running task: {messages}"
++    );
++    app_server.shutdown().await?;
++    Ok(())
++}
++
++#[tokio::test]
++async fn rewind_entry_points_refuse_in_a_side_conversation() -> Result<()> {
++    let (mut app, mut app_event_rx, _op_rx) = make_test_app_with_channels().await;
++    let mut tui = crate::tui::test_support::make_test_tui().expect("test tui");
++    let mut app_server = crate::start_embedded_app_server_for_picker(&app.config)
++        .await
++        .expect("embedded app server");
++
++    app.chat_widget
++        .set_side_conversation_active(/*active*/ true);
++
++    for event in [
++        AppEvent::OpenRewindPicker,
++        AppEvent::OpenRewindMessagePicker {
++            restore_files: false,
++        },
++        AppEvent::OpenRewindSnapshotPicker,
++    ] {
++        let _ = app.handle_event(&mut tui, &mut app_server, event).await;
++    }
++
++    assert!(!app.chat_widget.has_active_modal());
++    assert!(app.overlay.is_none());
++    let messages = std::iter::from_fn(|| app_event_rx.try_recv().ok())
++        .filter_map(|event| match event {
++            AppEvent::InsertHistoryCell(cell) => {
++                Some(lines_to_single_string(&cell.display_lines(/*width*/ 120)))
++            }
++            _ => None,
++        })
++        .collect::<Vec<_>>()
++        .join("\n");
++    assert!(
++        messages.contains("Editing previous prompts is unavailable in side conversations."),
++        "every rewind entry point should report the side conversation: {messages}"
++    );
++    app_server.shutdown().await?;
++    Ok(())
++}
++
++#[tokio::test]
 +async fn rewind_reverts_newest_message_completed_after_attach() -> Result<()> {
 +    // A turn completed after the TUI attached renders in the transcript but is
 +    // never appended to the thread channel's turns snapshot. /rewind must still
@@ -1297,7 +1424,7 @@ index 66d1c1846c7de334e632be72d114face26b14d6f..1c25cda1624d509cef0b16c88164ffe7
  #[tokio::test]
  async fn remote_resume_current_cwd_rejection_snapshot() -> Result<()> {
      let (mut app, mut app_event_rx, _op_rx) = make_test_app_with_channels().await;
-@@ -11998,6 +12564,7 @@ async fn prompt_edit_reverts_earlier_and_first_visible_prompts_in_place_scenario
+@@ -11994,6 +12642,7 @@ async fn prompt_edit_reverts_earlier_and_first_visible_prompts_in_place_scenario
                          [nth_user_position(&app.transcript_cells, /*nth*/ 1).unwrap()],
                  ),
                  prompt: remote_prompt,
@@ -1305,7 +1432,7 @@ index 66d1c1846c7de334e632be72d114face26b14d6f..1c25cda1624d509cef0b16c88164ffe7
              },
          ))
          .await?;
-@@ -12017,6 +12584,7 @@ async fn prompt_edit_reverts_earlier_and_first_visible_prompts_in_place_scenario
+@@ -12013,6 +12662,7 @@ async fn prompt_edit_reverts_earlier_and_first_visible_prompts_in_place_scenario
              &app.transcript_cells[nth_user_position(&app.transcript_cells, /*nth*/ 1).unwrap()],
          ),
          prompt: prompt.clone(),
@@ -1313,7 +1440,7 @@ index 66d1c1846c7de334e632be72d114face26b14d6f..1c25cda1624d509cef0b16c88164ffe7
      };
      // A queued page shifts both identical prompts before confirmation is dispatched.
      let cursor = app_server
-@@ -12140,6 +12708,7 @@ async fn prompt_edit_reverts_earlier_and_first_visible_prompts_in_place_scenario
+@@ -12136,6 +12786,7 @@ async fn prompt_edit_reverts_earlier_and_first_visible_prompts_in_place_scenario
                  &app.transcript_cells[nth_user_position(&app.transcript_cells, /*nth*/ 0).unwrap()],
              ),
              prompt: "retained prompt".into(),
@@ -1321,7 +1448,7 @@ index 66d1c1846c7de334e632be72d114face26b14d6f..1c25cda1624d509cef0b16c88164ffe7
          },
      ))
      .await?;
-@@ -12567,7 +13136,6 @@ async fn interrupt_without_active_turn_is_treated_as_handled() {
+@@ -12564,7 +13215,6 @@ async fn interrupt_without_active_turn_is_treated_as_handled() {
          app.enqueue_primary_thread_session(started.session, started.turns)
              .await
              .expect("primary thread should be registered");
@@ -1329,7 +1456,7 @@ index 66d1c1846c7de334e632be72d114face26b14d6f..1c25cda1624d509cef0b16c88164ffe7
          let op = AppCommand::interrupt();
  
          let handled = Box::pin(app.try_submit_active_thread_op_via_app_server(
-@@ -12579,7 +13147,6 @@ async fn interrupt_without_active_turn_is_treated_as_handled() {
+@@ -12576,7 +13226,6 @@ async fn interrupt_without_active_turn_is_treated_as_handled() {
          .expect("interrupt submission should not fail");
  
          assert_eq!(handled, true);
@@ -1337,7 +1464,7 @@ index 66d1c1846c7de334e632be72d114face26b14d6f..1c25cda1624d509cef0b16c88164ffe7
      })
      .await;
  }
-@@ -13303,9 +13870,6 @@ async fn clear_only_ui_reset_preserves_chat_session_state() {
+@@ -13300,9 +13949,6 @@ async fn clear_only_ui_reset_preserves_chat_session_state() {
      ));
      app.deferred_history_lines = vec![Line::from("stale buffered line").into()];
      app.has_emitted_history_lines = true;
@@ -1347,7 +1474,7 @@ index 66d1c1846c7de334e632be72d114face26b14d6f..1c25cda1624d509cef0b16c88164ffe7
      app.backtrack_render_pending = true;
  
      app.reset_app_ui_state_after_clear();
-@@ -13314,8 +13878,6 @@ async fn clear_only_ui_reset_preserves_chat_session_state() {
+@@ -13311,8 +13957,6 @@ async fn clear_only_ui_reset_preserves_chat_session_state() {
      assert!(app.transcript_cells.is_empty());
      assert!(app.deferred_history_lines.is_empty());
      assert!(!app.has_emitted_history_lines);
@@ -1356,7 +1483,7 @@ index 66d1c1846c7de334e632be72d114face26b14d6f..1c25cda1624d509cef0b16c88164ffe7
      assert!(!app.backtrack_render_pending);
      assert_eq!(app.chat_widget.thread_id(), Some(thread_id));
      assert_eq!(app.chat_widget.composer_text_with_pending(), "draft prompt");
-@@ -13350,15 +13912,17 @@ async fn clear_only_ui_reset_allows_active_skill_warning_to_render_again() {
+@@ -13347,15 +13991,17 @@ async fn clear_only_ui_reset_allows_active_skill_warning_to_render_again() {
  }
  
  #[tokio::test]
@@ -1377,7 +1504,7 @@ index 66d1c1846c7de334e632be72d114face26b14d6f..1c25cda1624d509cef0b16c88164ffe7
  
      app.chat_widget
          .handle_key_event(crossterm::event::KeyEvent::new(
-@@ -13366,25 +13930,24 @@ async fn backtrack_esc_does_not_steal_empty_vim_insert_escape() {
+@@ -13363,25 +14009,24 @@ async fn backtrack_esc_does_not_steal_empty_vim_insert_escape() {
              KeyModifiers::NONE,
          ));
      assert!(app.chat_widget.should_handle_vim_insert_escape(esc));
@@ -1408,7 +1535,7 @@ index 66d1c1846c7de334e632be72d114face26b14d6f..1c25cda1624d509cef0b16c88164ffe7
  
      app.chat_widget.toggle_vim_mode_and_notify();
      app.chat_widget
-@@ -13394,33 +13957,10 @@ async fn side_conversations_reject_backtrack_esc_without_stealing_vim_insert_esc
+@@ -13391,33 +14036,10 @@ async fn side_conversations_reject_backtrack_esc_without_stealing_vim_insert_esc
          ));
  
      assert!(app.chat_widget.should_handle_vim_insert_escape(esc));
@@ -1445,10 +1572,10 @@ index 66d1c1846c7de334e632be72d114face26b14d6f..1c25cda1624d509cef0b16c88164ffe7
      Box::pin(crate::start_embedded_app_server_for_picker(&app.config)).await
  }
 diff --git a/codex-rs/tui/src/app/tests/turn_submission.rs b/codex-rs/tui/src/app/tests/turn_submission.rs
-index d590fef49db7c31531ea6e55928ef8eea205e37c..2af5cb337ef7224d71fafe71293dd5ca8d8d86f6 100644
+index 86857cc0432690495c04ff746e93bf7c5a88ffe6..0745f8a95936cf2b8878030cc2319be9336b9815 100644
 --- a/codex-rs/tui/src/app/tests/turn_submission.rs
 +++ b/codex-rs/tui/src/app/tests/turn_submission.rs
-@@ -172,6 +172,9 @@ async fn turn_start_failure_is_shown_without_exiting() -> Result<()> {
+@@ -189,6 +189,9 @@ async fn turn_start_failure_is_shown_without_exiting() -> Result<()> {
      let (mut app, mut app_event_rx, mut op_rx) = make_test_app_with_channels().await;
      let mut tui = crate::tui::test_support::make_test_tui()?;
      let mut app_server = Box::pin(crate::start_embedded_app_server_for_picker(&app.config)).await?;
@@ -1458,7 +1585,7 @@ index d590fef49db7c31531ea6e55928ef8eea205e37c..2af5cb337ef7224d71fafe71293dd5ca
      let thread_id = ThreadId::from_string("123e4567-e89b-12d3-a456-426614174000")?;
      app_server.side_chat_fork_names.insert(thread_id, None);
      app.bind_thread_view(Some(thread_id));
-@@ -636,6 +639,10 @@ async fn interrupt_after_steer_commit_follows_the_displayed_preview() -> Result<
+@@ -653,6 +656,10 @@ async fn interrupt_after_steer_commit_follows_the_displayed_preview() -> Result<
              };
              app.handle_tui_event(&mut tui, &mut server, TuiEvent::Key(esc))
                  .await?;
@@ -1469,7 +1596,7 @@ index d590fef49db7c31531ea6e55928ef8eea205e37c..2af5cb337ef7224d71fafe71293dd5ca
              if show_preview && !redraw {
                  let repeat = KeyEvent {
                      kind: crossterm::event::KeyEventKind::Repeat,
-@@ -643,7 +650,6 @@ async fn interrupt_after_steer_commit_follows_the_displayed_preview() -> Result<
+@@ -660,7 +667,6 @@ async fn interrupt_after_steer_commit_follows_the_displayed_preview() -> Result<
                  };
                  app.handle_tui_event(&mut tui, &mut server, TuiEvent::Key(repeat))
                      .await?;
@@ -1477,7 +1604,7 @@ index d590fef49db7c31531ea6e55928ef8eea205e37c..2af5cb337ef7224d71fafe71293dd5ca
                  assert!(app.chat_widget.queued_user_message_texts().is_empty());
                  if !owned {
                      let pane = crate::chatwidget::tests::helpers::render_bottom_popup(
-@@ -651,12 +657,12 @@ async fn interrupt_after_steer_commit_follows_the_displayed_preview() -> Result<
+@@ -668,12 +674,12 @@ async fn interrupt_after_steer_commit_follows_the_displayed_preview() -> Result<
                          /*width*/ 80,
                      );
                      insta::allow_duplicates! {
@@ -1494,7 +1621,7 @@ index d590fef49db7c31531ea6e55928ef8eea205e37c..2af5cb337ef7224d71fafe71293dd5ca
              if prepare_image {
                  assert_eq!(app.chat_widget.queued_user_message_texts(), ["[Image #1]"]);
 diff --git a/codex-rs/tui/src/app_backtrack.rs b/codex-rs/tui/src/app_backtrack.rs
-index 874cfb9e9159ad119f578d525139810be027c1e8..26dec8e768ef3bfd2f6849c68714c19ebd9d58bf 100644
+index 72f1646bd1aa2c81fa43ebdf39ec0c1631439ebc..6768a7cc990d99bb5cec75c5975212651b96b001 100644
 --- a/codex-rs/tui/src/app_backtrack.rs
 +++ b/codex-rs/tui/src/app_backtrack.rs
 @@ -58,7 +58,17 @@ const NO_PREVIOUS_MESSAGE_TO_EDIT: &str = "No previous message to edit.";
@@ -1516,16 +1643,24 @@ index 874cfb9e9159ad119f578d525139810be027c1e8..26dec8e768ef3bfd2f6849c68714c19e
  #[derive(Default)]
  pub(crate) struct BacktrackState {
      /// Hold terminal input between confirming a prompt edit and dispatching its revert.
-@@ -80,6 +90,8 @@ pub(crate) struct BacktrackState {
+@@ -80,6 +90,16 @@ pub(crate) struct BacktrackState {
      pub(crate) select_exit_key: Option<crate::key_hint::KeyBinding>,
      /// Preserve the initiating key while a select-and-follow copy is pending.
      pub(crate) pending_select_exit_key: Option<(u64, crate::key_hint::KeyBinding)>,
 +    /// How a confirmed selection is applied.
 +    pub(crate) confirm_mode: BacktrackConfirmMode,
++    /// A `/rewind` file-restore request resolved by the revert handler.
++    ///
++    /// Held here (not on the `App` bootstrap struct) so the revert flow can
++    /// pass it through the input-blocked window: [`App::finish_thread_input_drain`]
++    /// takes it after the reverted transcript is trimmed and before blocked
++    /// input is released, so no new turn can start between the conversation
++    /// revert and the workspace restore.
++    pub(crate) pending_rewind_restore: Option<crate::app_event::RewindRestoreRequest>,
      origin: Option<browsing::BrowsingOrigin>,
  }
  
-@@ -123,6 +135,31 @@ pub(crate) struct BacktrackSelection {
+@@ -123,6 +143,31 @@ pub(crate) struct BacktrackSelection {
  }
  
  impl App {
@@ -1557,7 +1692,7 @@ index 874cfb9e9159ad119f578d525139810be027c1e8..26dec8e768ef3bfd2f6849c68714c19e
      /// Route overlay events, reserving backtracking for the transcript overlay.
      ///
      /// If browsing is active, Left/Right steps selection, Esc cancels, and Enter
-@@ -152,6 +189,11 @@ impl App {
+@@ -152,6 +197,11 @@ impl App {
      }
  
      /// Handle global Esc presses for backtracking when no overlay is present.
@@ -1569,7 +1704,7 @@ index 874cfb9e9159ad119f578d525139810be027c1e8..26dec8e768ef3bfd2f6849c68714c19e
      pub(crate) fn handle_backtrack_esc_key(&mut self, tui: &mut tui::Tui) {
          if !self.chat_widget.composer_is_empty() {
              return;
-@@ -167,6 +209,16 @@ impl App {
+@@ -167,6 +217,16 @@ impl App {
  
      /// Revert the current thread before the selected prompt.
      pub(crate) fn apply_backtrack_selection(&mut self, selection: BacktrackSelection) {
@@ -1586,7 +1721,7 @@ index 874cfb9e9159ad119f578d525139810be027c1e8..26dec8e768ef3bfd2f6849c68714c19e
          if self.chat_widget.side_conversation_active() {
              self.reset_backtrack_state();
              self.chat_widget
-@@ -188,6 +240,7 @@ impl App {
+@@ -188,6 +248,7 @@ impl App {
                  thread_id: selection.thread_id,
                  selected_cell: Arc::clone(&self.transcript_cells[index]),
                  prompt: selection.prompt,
@@ -1594,7 +1729,7 @@ index 874cfb9e9159ad119f578d525139810be027c1e8..26dec8e768ef3bfd2f6849c68714c19e
              });
      }
  
-@@ -284,16 +337,15 @@ impl App {
+@@ -284,16 +345,15 @@ impl App {
      }
  
      /// Initialize backtrack state and show composer hint.
@@ -1613,7 +1748,7 @@ index 874cfb9e9159ad119f578d525139810be027c1e8..26dec8e768ef3bfd2f6849c68714c19e
      fn open_backtrack_preview(&mut self, tui: &mut tui::Tui) {
          if !has_backtrack_target(&self.transcript_cells) && !self.scrollback_has_older_history {
              self.reset_backtrack_state();
-@@ -306,8 +358,6 @@ impl App {
+@@ -306,8 +366,6 @@ impl App {
          self.open_transcript_overlay(tui);
          self.backtrack.overlay_preview_active = true;
          self.set_browsing_details(/*detailed*/ false);
@@ -1622,7 +1757,7 @@ index 874cfb9e9159ad119f578d525139810be027c1e8..26dec8e768ef3bfd2f6849c68714c19e
          self.step_backtrack_and_highlight(tui);
      }
  
-@@ -539,28 +589,56 @@ impl App {
+@@ -539,28 +597,65 @@ impl App {
          Ok(())
      }
  
@@ -1645,10 +1780,19 @@ index 874cfb9e9159ad119f578d525139810be027c1e8..26dec8e768ef3bfd2f6849c68714c19e
 -        self.close_transcript_overlay(tui);
 -        self.apply_backtrack_selection(selection);
 +        match mode {
-+            BacktrackConfirmMode::EditPrompt
-+            | BacktrackConfirmMode::Rewind {
++            BacktrackConfirmMode::EditPrompt => self.apply_backtrack_selection(selection),
++            BacktrackConfirmMode::Rewind {
 +                restore_files: /*restore_files*/ false,
-+            } => self.apply_backtrack_selection(selection),
++            } => {
++                // The conversation-only rewind shares the same guards as the
++                // file-restoring one; the prompt-edit path above keeps its
++                // upstream behavior.
++                if self.rewind_blocked_notice() {
++                    tui.frame_requester().schedule_frame();
++                    return;
++                }
++                self.apply_backtrack_selection(selection)
++            }
 +            BacktrackConfirmMode::Rewind {
 +                restore_files: /*restore_files*/ true,
 +            } => {
@@ -1692,7 +1836,7 @@ index 874cfb9e9159ad119f578d525139810be027c1e8..26dec8e768ef3bfd2f6849c68714c19e
              return None;
          }
  
-@@ -578,7 +656,7 @@ impl App {
+@@ -578,7 +673,7 @@ impl App {
              .collect();
  
          Some(BacktrackSelection {
@@ -1701,7 +1845,7 @@ index 874cfb9e9159ad119f578d525139810be027c1e8..26dec8e768ef3bfd2f6849c68714c19e
              nth_user_message,
              prompt: UserMessage {
                  text: selected.message.clone(),
-@@ -589,6 +667,23 @@ impl App {
+@@ -589,6 +684,23 @@ impl App {
              },
          })
      }
@@ -1725,7 +1869,7 @@ index 874cfb9e9159ad119f578d525139810be027c1e8..26dec8e768ef3bfd2f6849c68714c19e
  }
  
  /// Keep a boundary for each paged turn, including metadata-only gaps.
-@@ -794,6 +889,20 @@ pub(crate) fn nth_user_position(
+@@ -798,6 +910,20 @@ pub(crate) fn nth_user_position(
          .find_map(|(i, idx)| (i == nth).then_some(idx))
  }
  
@@ -1761,10 +1905,10 @@ index 0d4ef3d64751f8d3394c0b63a5281b07325fa960..29e362bcad50d69f640daab1164c515d
  
      /// Restore the saved position. Returns whether browsing opened the overlay.
 diff --git a/codex-rs/tui/src/app_event.rs b/codex-rs/tui/src/app_event.rs
-index 516df03f54f08c6589b57c9dcdd11cdef693f60e..8464d59aa145e9c202bfd18b3240ac88110806d9 100644
+index 376a662ffd5f61ca61ed6885e6f1925fc497d376..f2aea533b25b17572f4c30ec60e01f95e1d12390 100644
 --- a/codex-rs/tui/src/app_event.rs
 +++ b/codex-rs/tui/src/app_event.rs
-@@ -286,6 +286,17 @@ pub(crate) enum TranscriptExportDestination {
+@@ -285,6 +285,17 @@ pub(crate) enum TranscriptExportDestination {
      ReplaceFile(crate::app::ExportConflict),
  }
  
@@ -1798,26 +1942,22 @@ index 516df03f54f08c6589b57c9dcdd11cdef693f60e..8464d59aa145e9c202bfd18b3240ac88
      ConfirmDaemonRestart,
      RunDaemonRestart,
      ConfirmDaemonUpdate(crate::update_action::DaemonUpdateSource),
-@@ -934,10 +936,46 @@ pub(crate) enum AppEvent {
+@@ -943,14 +945,53 @@ pub(crate) enum AppEvent {
      },
  
      /// Revert before a selected prompt, retaining its identity across queued history pages.
 +    ///
 +    /// `restore_files` optionally carries a `/rewind` file-restore request that
-+    /// is executed only after the revert succeeds, so workspace files are never
-+    /// rolled back when the conversation revert fails.
++    /// is executed inside the same revert flow, after the conversation revert
++    /// succeeds and before input is unblocked, so workspace files are never
++    /// rolled back when the conversation revert fails and no new turn can race
++    /// the restore.
      RevertSessionForPromptEdit {
          thread_id: ThreadId,
          selected_cell: Arc<dyn HistoryCell>,
          prompt: UserMessage,
 +        restore_files: Option<RewindRestoreRequest>,
 +    },
-+
-+    /// Restore workspace files for a conversation rewind that already succeeded.
-+    ///
-+    /// Deferred as its own event so the restore notice lands after the reverted
-+    /// transcript has been trimmed to the selected prompt.
-+    RewindRestoreFiles(RewindRestoreRequest),
 +
 +    /// Open the `/rewind` scope picker (files and/or conversation rollback).
 +    OpenRewindPicker,
@@ -1843,9 +1983,20 @@ index 516df03f54f08c6589b57c9dcdd11cdef693f60e..8464d59aa145e9c202bfd18b3240ac88
 +        thread_id: String,
 +        index: u64,
      },
++    /// Trim the reverted transcript at `nth_user_message` and release the
++    /// blocked input from the revert.
++    ///
++    /// `restore_files` carries the `/rewind` file-restore request so the restore
++    /// runs in the same input-blocked window, after the transcript trim and
++    /// before input is unblocked.
      FinishPromptRevert {
          thread_id: ThreadId,
-@@ -1186,11 +1224,6 @@ pub(crate) enum AppEvent {
+         nth_user_message: usize,
++        restore_files: Option<RewindRestoreRequest>,
+     },
+ 
+     /// Start another bounded attempt to reconnect to the current app server.
+@@ -1195,11 +1236,6 @@ pub(crate) enum AppEvent {
          url: String,
      },
  
@@ -1858,10 +2009,10 @@ index 516df03f54f08c6589b57c9dcdd11cdef693f60e..8464d59aa145e9c202bfd18b3240ac88
      PetSelected {
          pet_id: String,
 diff --git a/codex-rs/tui/src/chatwidget.rs b/codex-rs/tui/src/chatwidget.rs
-index d3339953db6df981c6d1e5a5ddeed1d7945ac9c5..02fab394cbe6dd19279e03459d0b1a7c4e93f8e7 100644
+index bad04fd4909cf94f86f164390894cd33f786fb6a..1bcea079ede924b1b575946adbf75418fa03eee1 100644
 --- a/codex-rs/tui/src/chatwidget.rs
 +++ b/codex-rs/tui/src/chatwidget.rs
-@@ -809,6 +809,9 @@ pub(crate) struct ChatWidget {
+@@ -812,6 +812,9 @@ pub(crate) struct ChatWidget {
      /// We require the second press to match this key so `Ctrl+C` followed by
      /// `Ctrl+D` (or vice versa) doesn't quit accidentally.
      quit_shortcut_key: Option<KeyBinding>,
@@ -1871,7 +2022,7 @@ index d3339953db6df981c6d1e5a5ddeed1d7945ac9c5..02fab394cbe6dd19279e03459d0b1a7c
      // Runtime metrics accumulated across delta snapshots for the active turn.
      turn_runtime_metrics: RuntimeMetricsSummary,
      last_rendered_width: std::cell::Cell<Option<u16>>,
-@@ -1925,9 +1928,18 @@ impl ChatWidget {
+@@ -1952,9 +1955,24 @@ impl ChatWidget {
          self.bottom_pane.composer_is_vim_enabled()
      }
  
@@ -1888,12 +2039,18 @@ index d3339953db6df981c6d1e5a5ddeed1d7945ac9c5..02fab394cbe6dd19279e03459d0b1a7c
      pub(crate) fn is_task_running_for_test(&self) -> bool {
 -        self.bottom_pane.is_task_running()
 +        self.is_task_running()
++    }
++
++    /// Drive the running-task state for `/rewind` guard tests.
++    #[cfg(test)]
++    pub(crate) fn set_task_running_for_test(&mut self, running: bool) {
++        self.bottom_pane.set_task_running(running);
      }
  
      pub(crate) fn toggle_vim_mode_and_notify(&mut self) {
-@@ -1990,15 +2002,6 @@ impl ChatWidget {
+@@ -2017,15 +2035,6 @@ impl ChatWidget {
      pub(crate) fn begin_prompt_draw(&mut self) {
-         self.bottom_pane.archive_prompt_needs_redraw = false;
+         self.bottom_pane.begin_prompt_draw();
      }
 -
 -    pub(crate) fn show_esc_backtrack_hint(&mut self) {
@@ -1908,47 +2065,75 @@ index d3339953db6df981c6d1e5a5ddeed1d7945ac9c5..02fab394cbe6dd19279e03459d0b1a7c
          self.submit_op(AppCommand::list_skills(
              self.session_cwd().clone(),
 diff --git a/codex-rs/tui/src/chatwidget/input_queue.rs b/codex-rs/tui/src/chatwidget/input_queue.rs
-index 84bee64093c0142ff7b6f5dda7f3c49ac6da1b24..5fa9e78f5eada65fed5a6f6c969d110b114e2f78 100644
+index a971272692d24c8b2074a300720c075029d7b473..4c91aef20dd643f4230161f985260485ba8869a4 100644
 --- a/codex-rs/tui/src/chatwidget/input_queue.rs
 +++ b/codex-rs/tui/src/chatwidget/input_queue.rs
-@@ -61,6 +61,12 @@ pub(super) struct InputQueueState {
+@@ -64,6 +64,13 @@ pub(super) struct InputQueueState {
      /// Pause for user recovery (for example an image or permission failure), independent of delivery.
      pub(super) recovered_queue: bool,
      pub(super) recovered_answers: bool,
 +    /// Set when a `/rewind` workspace capture could not finish within its bound.
 +    ///
 +    /// A workspace that large is not walked again: the wait is bounded, but
-+    /// paying it on every turn is its own kind of freeze. Reset with the rest of
-+    /// the queue, so a new session tries once more.
-+    pub(super) rewind_snapshot_too_slow: bool,
++    /// paying it on every turn is its own kind of freeze. The latch is keyed on
++    /// the workspace it was learned for, so a new session, `/cd`, or resume in a
++    /// different directory tries once more.
++    pub(super) rewind_snapshot_too_slow: Option<std::path::PathBuf>,
  }
  
  impl InputQueueState {
-@@ -147,6 +153,7 @@ impl InputQueueState {
+@@ -154,6 +161,24 @@ impl InputQueueState {
          self.pending_steers.clear();
          self.submit_pending_steers_after_interrupt = false;
          self.rate_limit_recovery_pending = false;
-+        self.rewind_snapshot_too_slow = false;
++        self.rewind_snapshot_too_slow = None;
++    }
++
++    /// Records that the current workspace is too slow to snapshot.
++    pub(super) fn latch_rewind_snapshot_too_slow(&mut self, cwd: &std::path::Path) {
++        self.rewind_snapshot_too_slow = Some(cwd.to_path_buf());
++    }
++
++    /// Whether this workspace is known to exceed the snapshot bound.
++    ///
++    /// A different workspace clears the latch: a `/cd`, a resumed thread, or
++    /// a completed rewind in a new directory is walked once more.
++    pub(super) fn rewind_snapshot_too_slow(&mut self, cwd: &std::path::Path) -> bool {
++        if self.rewind_snapshot_too_slow.as_deref() != Some(cwd) {
++            self.rewind_snapshot_too_slow = None;
++            return false;
++        }
++        true
      }
  
      pub(super) fn preview(&self) -> PendingInputPreview {
-@@ -235,6 +242,7 @@ mod tests {
+@@ -243,6 +268,7 @@ mod tests {
              .push_back(UserMessage::from("rejected"));
          state.user_turn_pending_start = true;
          state.submit_pending_steers_after_interrupt = true;
-+        state.rewind_snapshot_too_slow = true;
++        state.latch_rewind_snapshot_too_slow(std::path::Path::new("/tmp/too-slow"));
  
          state.clear();
  
-@@ -245,5 +253,6 @@ mod tests {
+@@ -253,5 +279,16 @@ mod tests {
          assert!(state.rejected_steer_history_records.is_empty());
          assert!(state.pending_steers.is_empty());
          assert!(!state.submit_pending_steers_after_interrupt);
-+        assert!(!state.rewind_snapshot_too_slow);
++        assert!(!state.rewind_snapshot_too_slow(std::path::Path::new("/tmp/too-slow")));
++    }
++
++    #[test]
++    fn rewind_snapshot_latch_is_scoped_to_the_workspace() {
++        let mut state = InputQueueState::default();
++        state.latch_rewind_snapshot_too_slow(std::path::Path::new("/tmp/big"));
++
++        assert!(state.rewind_snapshot_too_slow(std::path::Path::new("/tmp/big")));
++        // A different workspace (a `/cd` or a resumed thread) tries once more.
++        assert!(!state.rewind_snapshot_too_slow(std::path::Path::new("/tmp/small")));
      }
  }
 diff --git a/codex-rs/tui/src/chatwidget/input_submission.rs b/codex-rs/tui/src/chatwidget/input_submission.rs
-index 8c9efbd51cde6fa54b570b2ecbd22126866625d6..22eee4b80e4b25ff6dd273efbf782aab4a90578b 100644
+index a6a0fbae90fd2ec9e5d7bd71737f5bad0c3ea2b3..c1361d1dab677f0b757faa8a451e7a172f30e443 100644
 --- a/codex-rs/tui/src/chatwidget/input_submission.rs
 +++ b/codex-rs/tui/src/chatwidget/input_submission.rs
 @@ -1,5 +1,7 @@
@@ -1959,9 +2144,9 @@ index 8c9efbd51cde6fa54b570b2ecbd22126866625d6..22eee4b80e4b25ff6dd273efbf782aab
  use super::*;
  use crate::mention_codec::HistoryMentionMode;
  use crate::task_mentions::apply_task_references;
-@@ -7,6 +9,19 @@ use codex_app_server_protocol::ImageReference;
- use codex_protocol::user_input::MAX_USER_INPUT_TEXT_CHARS;
+@@ -8,6 +10,19 @@ use codex_protocol::user_input::MAX_USER_INPUT_TEXT_CHARS;
  use codex_utils_path_uri::LegacyAppPathString;
+ use std::sync::Arc;
  
 +/// How long a `/rewind` workspace capture may hold the input path.
 +///
@@ -1979,7 +2164,7 @@ index 8c9efbd51cde6fa54b570b2ecbd22126866625d6..22eee4b80e4b25ff6dd273efbf782aab
  impl ChatWidget {
      pub(crate) fn set_task_mentions_enabled(&mut self, enabled: bool) {
          self.bottom_pane.set_task_mentions_enabled(enabled);
-@@ -307,6 +322,15 @@ impl ChatWidget {
+@@ -308,6 +323,15 @@ impl ChatWidget {
              return (app_command.is_some(), app_command);
          }
  
@@ -1995,7 +2180,7 @@ index 8c9efbd51cde6fa54b570b2ecbd22126866625d6..22eee4b80e4b25ff6dd273efbf782aab
          for image_url in &remote_image_urls {
              items.push(UserInput::Image {
                  image: ImageReference::Inline {
-@@ -740,4 +764,118 @@ impl ChatWidget {
+@@ -740,4 +764,122 @@ impl ChatWidget {
          ));
          self.request_redraw();
      }
@@ -2012,7 +2197,10 @@ index 8c9efbd51cde6fa54b570b2ecbd22126866625d6..22eee4b80e4b25ff6dd273efbf782aab
 +    pub(super) fn snapshot_workspace_before_turn(&mut self, text: &str) {
 +        // A workspace that already blew the bound is not walked again: the wait
 +        // is bounded, but paying it on every turn is its own kind of freeze.
-+        if self.input_queue.rewind_snapshot_too_slow {
++        if self
++            .input_queue
++            .rewind_snapshot_too_slow(self.config.cwd.as_path())
++        {
 +            return;
 +        }
 +        // A filesystem root is not a workspace: snapshotting one would copy the
@@ -2063,7 +2251,8 @@ index 8c9efbd51cde6fa54b570b2ecbd22126866625d6..22eee4b80e4b25ff6dd273efbf782aab
 +                    Ok(outcome) => self.report_rewind_snapshot(outcome),
 +                    Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => {}
 +                    Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {
-+                        self.input_queue.rewind_snapshot_too_slow = true;
++                        self.input_queue
++                            .latch_rewind_snapshot_too_slow(self.config.cwd.as_path());
 +                        self.add_to_history(history_cell::new_warning_event(format!(
 +                            "Rewind snapshot skipped: this workspace takes longer than {}s to capture, so /rewind will not restore files for this session.",
 +                            REWIND_SNAPSHOT_BOUND.as_secs()
@@ -2115,10 +2304,10 @@ index 8c9efbd51cde6fa54b570b2ecbd22126866625d6..22eee4b80e4b25ff6dd273efbf782aab
 +    }
  }
 diff --git a/codex-rs/tui/src/chatwidget/slash_dispatch.rs b/codex-rs/tui/src/chatwidget/slash_dispatch.rs
-index 1071feb49c02812c2e7315bb2d27e151a77200b1..28f68e56d9678a84ade2b22842ffeb90eda72024 100644
+index 37b7a6bd73081e3d054982ad5132f38ee6c68c83..844b80865eb29047008b846c5b3d48e1e1962800 100644
 --- a/codex-rs/tui/src/chatwidget/slash_dispatch.rs
 +++ b/codex-rs/tui/src/chatwidget/slash_dispatch.rs
-@@ -397,15 +397,8 @@ impl ChatWidget {
+@@ -414,15 +414,8 @@ impl ChatWidget {
              SlashCommand::Worktree => {
                  self.show_managed_worktree_picker();
              }
@@ -2136,7 +2325,7 @@ index 1071feb49c02812c2e7315bb2d27e151a77200b1..28f68e56d9678a84ade2b22842ffeb90
              }
              SlashCommand::Init => {
                  const INIT_PROMPT: &str = include_str!("../../assets/prompt_for_init_command.md");
-@@ -610,9 +603,6 @@ impl ChatWidget {
+@@ -627,9 +620,6 @@ impl ChatWidget {
                  self.add_hooks_output();
              }
              SlashCommand::Daemon => self.app_event_tx.send(AppEvent::OpenDaemonMenu),
@@ -2146,7 +2335,7 @@ index 1071feb49c02812c2e7315bb2d27e151a77200b1..28f68e56d9678a84ade2b22842ffeb90
              SlashCommand::Warnings => self.app_event_tx.send(AppEvent::OpenWarnings),
              SlashCommand::Status => {
                  let quota_request = self.rate_limit_source().map(|_| uuid::Uuid::new_v4());
-@@ -884,9 +874,6 @@ impl ChatWidget {
+@@ -901,9 +891,6 @@ impl ChatWidget {
          }
          self.picker_usage_mut().record_command(cmd.command());
          match cmd {
@@ -2156,7 +2345,7 @@ index 1071feb49c02812c2e7315bb2d27e151a77200b1..28f68e56d9678a84ade2b22842ffeb90
              SlashCommand::Model if !trimmed.is_empty() => {
                  self.handle_model_command_args(trimmed);
                  self.app_event_tx.send(AppEvent::SettingsSelectionClosed);
-@@ -1419,7 +1406,6 @@ impl ChatWidget {
+@@ -1449,7 +1436,6 @@ impl ChatWidget {
              SlashCommand::Ide
              | SlashCommand::Status
              | SlashCommand::Daemon
@@ -2164,7 +2353,7 @@ index 1071feb49c02812c2e7315bb2d27e151a77200b1..28f68e56d9678a84ade2b22842ffeb90
              | SlashCommand::Pwd
              | SlashCommand::Usage
              | SlashCommand::DebugConfig
-@@ -1436,7 +1422,6 @@ impl ChatWidget {
+@@ -1466,7 +1452,6 @@ impl ChatWidget {
              | SlashCommand::Vim
              | SlashCommand::Daybreak
              | SlashCommand::Diff
@@ -2172,7 +2361,7 @@ index 1071feb49c02812c2e7315bb2d27e151a77200b1..28f68e56d9678a84ade2b22842ffeb90
              | SlashCommand::Rename
              | SlashCommand::Voice
              | SlashCommand::Recap
-@@ -1465,6 +1450,7 @@ impl ChatWidget {
+@@ -1495,6 +1480,7 @@ impl ChatWidget {
              | SlashCommand::Clear
              | SlashCommand::Resume
              | SlashCommand::Fork
@@ -2202,7 +2391,7 @@ index 0000000000000000000000000000000000000000..d5da994d33ec97b7a59c16515837f671
 +
 +  enter select · esc back
 diff --git a/codex-rs/tui/src/chatwidget/tests/app_server.rs b/codex-rs/tui/src/chatwidget/tests/app_server.rs
-index d633f0fc4a8e3e07948c9ef268d0c890303568e2..410f7e3615c6f0582ec71a55c5ded0c18e52eb53 100644
+index c1491546498d3e04aa9942fcacb0f7167bb36cf0..978657b2c8d7839df2baee6d6d14155c64de103b 100644
 --- a/codex-rs/tui/src/chatwidget/tests/app_server.rs
 +++ b/codex-rs/tui/src/chatwidget/tests/app_server.rs
 @@ -1113,6 +1113,9 @@ async fn live_app_server_user_message_item_completed_does_not_duplicate_rendered
@@ -2216,10 +2405,10 @@ index d633f0fc4a8e3e07948c9ef268d0c890303568e2..410f7e3615c6f0582ec71a55c5ded0c1
          .set_composer_text("Hi, are you there?".to_string(), Vec::new(), Vec::new());
      chat.handle_key_event(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE));
 diff --git a/codex-rs/tui/src/chatwidget/tests/composer_submission.rs b/codex-rs/tui/src/chatwidget/tests/composer_submission.rs
-index 205ac4c469c0760fdd7d04add98dc2280d3c2251..028d0ddf51b2a163105dcf82675a0c19b6394bc5 100644
+index 8f160246586c23f60f403b6679e156cfd1a61818..3a542802f449a9e08926d8314ca9213d8fed4b0e 100644
 --- a/codex-rs/tui/src/chatwidget/tests/composer_submission.rs
 +++ b/codex-rs/tui/src/chatwidget/tests/composer_submission.rs
-@@ -2673,7 +2673,7 @@ fn interrupted_history(
+@@ -2675,7 +2675,7 @@ fn interrupted_history(
  }
  
  #[tokio::test]
@@ -2228,7 +2417,7 @@ index 205ac4c469c0760fdd7d04add98dc2280d3c2251..028d0ddf51b2a163105dcf82675a0c19
      let (mut chat, mut rx, mut op_rx) = make_chatwidget_manual(/*model_override*/ None).await;
      let prompt = "revise this prompt";
      chat.thread_id = Some(ThreadId::new());
-@@ -2682,22 +2682,20 @@ async fn output_free_esc_interrupt_keeps_prompt_and_opens_blank_composer() {
+@@ -2684,22 +2684,20 @@ async fn output_free_esc_interrupt_keeps_prompt_and_opens_blank_composer() {
      handle_turn_started(&mut chat, "turn-1");
      chat.bottom_pane.ensure_status_indicator();
  
@@ -2263,7 +2452,7 @@ index 205ac4c469c0760fdd7d04add98dc2280d3c2251..028d0ddf51b2a163105dcf82675a0c19
          }
      }
  
-@@ -2713,6 +2711,9 @@ async fn output_free_ctrl_c_interrupt_keeps_prompt_and_opens_blank_composer() {
+@@ -2715,6 +2713,9 @@ async fn output_free_ctrl_c_interrupt_keeps_prompt_and_opens_blank_composer() {
      let (mut chat, mut rx, mut op_rx) = make_chatwidget_manual(/*model_override*/ None).await;
      let prompt = "revise this prompt";
      chat.thread_id = Some(ThreadId::new());
@@ -2273,7 +2462,7 @@ index 205ac4c469c0760fdd7d04add98dc2280d3c2251..028d0ddf51b2a163105dcf82675a0c19
      chat.submit_user_message(UserMessage::from(prompt));
      assert_matches!(next_submit_op(&mut op_rx), Op::UserTurn { .. });
      handle_turn_started(&mut chat, "turn-1");
-@@ -2754,7 +2755,9 @@ async fn pending_steer_esc_does_not_steal_vim_insert_escape() {
+@@ -2756,7 +2757,9 @@ async fn pending_steer_esc_does_not_steal_vim_insert_escape() {
      assert!(!chat.input_queue.submit_pending_steers_after_interrupt);
      assert!(op_rx.try_recv().is_err());
  
@@ -2284,7 +2473,7 @@ index 205ac4c469c0760fdd7d04add98dc2280d3c2251..028d0ddf51b2a163105dcf82675a0c19
  
      match op_rx.try_recv() {
          Ok(Op::Interrupt) => {}
-@@ -2828,7 +2831,9 @@ async fn cloud_interrupt_retries_only_the_discarded_steer_after_handoff() {
+@@ -2879,7 +2882,9 @@ async fn cloud_interrupt_retries_only_the_discarded_steer_after_handoff() {
          assert!(chat.needs_cloud_receipt_scan());
          let after_reconnect = receipt.ends_with("after reconnect");
          if !after_reconnect {
@@ -2295,7 +2484,7 @@ index 205ac4c469c0760fdd7d04add98dc2280d3c2251..028d0ddf51b2a163105dcf82675a0c19
              next_interrupt_op(&mut ops);
              chat.record_cloud_interrupt("turn-1");
          }
-@@ -2875,7 +2880,8 @@ async fn cloud_interrupt_retries_only_the_discarded_steer_after_handoff() {
+@@ -2926,7 +2931,8 @@ async fn cloud_interrupt_retries_only_the_discarded_steer_after_handoff() {
                  assert_eq!(chat.queued_user_message_texts(), ["change direction"]);
                  assert_no_submit_op(&mut ops);
                  if receipt != "remote interrupt after reconnect" {
@@ -2305,7 +2494,7 @@ index 205ac4c469c0760fdd7d04add98dc2280d3c2251..028d0ddf51b2a163105dcf82675a0c19
                      next_interrupt_op(&mut ops);
                      chat.record_cloud_interrupt("turn-1");
                  }
-@@ -4206,11 +4212,17 @@ fn image_preparation_keeps_input_responsive_and_preserves_pending_input() {
+@@ -4262,11 +4268,17 @@ fn image_preparation_keeps_input_responsive_and_preserves_pending_input() {
                      assert_eq!(chat.bottom_pane.composer_text(), "describe\nnew draft");
                  } else if scenario == "escape" || scenario == "ctrl_c" {
                      chat.on_task_started();
@@ -2327,7 +2516,7 @@ index 205ac4c469c0760fdd7d04add98dc2280d3c2251..028d0ddf51b2a163105dcf82675a0c19
                      next_interrupt_op(&mut ops);
                      if scenario == "escape" {
                          chat.on_interrupted_turn(TurnAbortReason::Interrupted);
-@@ -4366,3 +4378,44 @@ async fn provider_error_recovers_the_rejected_initial_prompt() {
+@@ -4422,3 +4434,45 @@ async fn provider_error_recovers_the_rejected_initial_prompt() {
      assert!(!chat.input_queue.user_turn_pending_start);
      assert!(operations.try_recv().is_err());
  }
@@ -2357,7 +2546,8 @@ index 205ac4c469c0760fdd7d04add98dc2280d3c2251..028d0ddf51b2a163105dcf82675a0c19
 +    let (mut chat, _events, _operations) = make_chatwidget_manual(/*model_override*/ None).await;
 +    chat.thread_id = Some(ThreadId::new());
 +    chat.codex_op_target = CodexOpTarget::AppEvent;
-+    chat.input_queue.rewind_snapshot_too_slow = true;
++    chat.input_queue
++        .latch_rewind_snapshot_too_slow(chat.config.cwd.as_path());
 +
 +    chat.submit_user_message(UserMessage::from("prompt"));
 +
@@ -2373,7 +2563,7 @@ index 205ac4c469c0760fdd7d04add98dc2280d3c2251..028d0ddf51b2a163105dcf82675a0c19
 +    );
 +}
 diff --git a/codex-rs/tui/src/chatwidget/tests/slash_commands.rs b/codex-rs/tui/src/chatwidget/tests/slash_commands.rs
-index 0656ad495c9d3bf5b732b8c337c75c716a7fb339..9717188dfc7ff6033545a741cab865886d34a29d 100644
+index 459e47f77269ad0b313b42ee8fa7b161caa94ecb..43d9d7111828ae26c6dafe5843734b2a7ed2d4e1 100644
 --- a/codex-rs/tui/src/chatwidget/tests/slash_commands.rs
 +++ b/codex-rs/tui/src/chatwidget/tests/slash_commands.rs
 @@ -1661,7 +1661,8 @@ async fn interrupted_merged_message_history_encodes_mentions_once() {
@@ -2386,7 +2576,7 @@ index 0656ad495c9d3bf5b732b8c337c75c716a7fb339..9717188dfc7ff6033545a741cab86588
      next_interrupt_op(&mut op_rx);
      chat.on_interrupted_turn(TurnAbortReason::Interrupted);
  
-@@ -2934,17 +2935,6 @@ async fn slash_keymap_debug_can_inspect_app_shortcuts() {
+@@ -3092,17 +3093,6 @@ async fn slash_keymap_debug_can_inspect_app_shortcuts() {
      assert!(op_rx.try_recv().is_err(), "expected no core op to be sent");
  }
  
@@ -2404,7 +2594,7 @@ index 0656ad495c9d3bf5b732b8c337c75c716a7fb339..9717188dfc7ff6033545a741cab86588
  #[tokio::test]
  async fn slash_keymap_invalid_args_show_usage() {
      let (mut chat, mut rx, mut op_rx) = make_chatwidget_manual(/*model_override*/ None).await;
-@@ -3837,32 +3827,11 @@ async fn slash_fork_with_name_requests_named_fork() {
+@@ -4036,32 +4026,11 @@ async fn slash_fork_with_name_requests_named_fork() {
  }
  
  #[tokio::test]
@@ -2444,10 +2634,10 @@ index 0656ad495c9d3bf5b732b8c337c75c716a7fb339..9717188dfc7ff6033545a741cab86588
  
 diff --git a/codex-rs/tui/src/rewind/actions.rs b/codex-rs/tui/src/rewind/actions.rs
 new file mode 100644
-index 0000000000000000000000000000000000000000..0c52904427584bf9014d1fec732ff9e88a22034c
+index 0000000000000000000000000000000000000000..1dfc581b731de61b9d2c76a9dfa60014db7af668
 --- /dev/null
 +++ b/codex-rs/tui/src/rewind/actions.rs
-@@ -0,0 +1,392 @@
+@@ -0,0 +1,463 @@
 +//! `/rewind` UI actions: scope picker, message picker, snapshot picker, and
 +//! file restoration. The file snapshot engine lives in [`super`].
 +
@@ -2466,17 +2656,63 @@ index 0000000000000000000000000000000000000000..0c52904427584bf9014d1fec732ff9e8
 +const NO_MESSAGES_TO_REWIND: &str = "No previous messages to rewind.";
 +const NO_SNAPSHOTS_TO_REWIND: &str =
 +    "No file snapshots yet. Snapshots are taken before each turn when /rewind is enabled.";
++const REWIND_UNAVAILABLE_DURING_TASK: &str =
++    "Cannot rewind while a task is running. Wait for the turn to finish, then try again.";
 +
 +impl App {
 +    /// Shows the `/rewind` scope picker.
 +    pub(crate) fn show_rewind_scope_picker(&mut self) {
-+        self.chat_widget
-+            .show_selection_view(rewind_scope_selection_params());
++        // Without any snapshot, the file-restoring scopes would silently
++        // degrade to a conversation-only rewind; say so up front instead.
++        // Only the current conversation's chain is looked at: scanning the
++        // whole workspace here would repeat the store walk the snapshot
++        // picker already owns.
++        let has_snapshots = self.chat_widget.thread_id().is_some_and(|thread_id| {
++            !rewind::list_snapshots(
++                self.config.codex_home.as_path(),
++                self.config.cwd.as_path(),
++                &thread_id.to_string(),
++            )
++            .is_empty()
++        });
++        let params = if has_snapshots {
++            rewind_scope_selection_params()
++        } else {
++            rewind_scope_selection_params_with_snapshot_state(/*has_snapshots*/ false)
++        };
++        self.chat_widget.show_selection_view(params);
++    }
++
++    /// Refuses the current `/rewind` action and explains why when it cannot
++    /// run safely.
++    ///
++    /// Every `/rewind` entry point (scope picker, message picker, snapshot
++    /// picker, and both confirmation dialogs) shares these guards so the same
++    /// intent is refused regardless of the scope chosen: a side conversation
++    /// has no rewindable conversation, and touching the workspace or the
++    /// transcript mid-turn races the running agent's writes.
++    pub(crate) fn rewind_blocked_notice(&mut self) -> bool {
++        if self.chat_widget.side_conversation_active() {
++            self.reset_backtrack_state();
++            self.chat_widget
++                .add_error_message(SIDE_EDIT_PREVIOUS_UNAVAILABLE_MESSAGE.to_string());
++            return true;
++        }
++        if self.chat_widget.is_task_running() {
++            self.reset_backtrack_state();
++            self.chat_widget
++                .add_error_message(REWIND_UNAVAILABLE_DURING_TASK.to_string());
++            return true;
++        }
++        false
 +    }
 +
 +    /// Opens the transcript overlay for conversation rollback, reusing the
 +    /// original double-Esc backtrack picker instead of a custom list.
 +    pub(crate) fn show_rewind_message_picker(&mut self, tui: &mut tui::Tui, restore_files: bool) {
++        if self.rewind_blocked_notice() {
++            return;
++        }
 +        if !self.begin_rewind_overlay_selection(tui, restore_files) {
 +            self.chat_widget
 +                .add_info_message(NO_MESSAGES_TO_REWIND.to_string(), /*hint*/ None);
@@ -2485,6 +2721,9 @@ index 0000000000000000000000000000000000000000..0c52904427584bf9014d1fec732ff9e8
 +
 +    /// Shows the snapshot picker for file-only rollback.
 +    pub(crate) fn show_rewind_snapshot_picker(&mut self) {
++        if self.rewind_blocked_notice() {
++            return;
++        }
 +        let snapshots = rewind::list_workspace_snapshots(
 +            self.config.codex_home.as_path(),
 +            self.config.cwd.as_path(),
@@ -2527,6 +2766,9 @@ index 0000000000000000000000000000000000000000..0c52904427584bf9014d1fec732ff9e8
 +    /// restore is skipped without asking (mirrors Claude Code's rewind
 +    /// fast path).
 +    pub(crate) fn show_rewind_restore_confirmation(&mut self, thread_id: &str, index: u64) {
++        if self.rewind_blocked_notice() {
++            return;
++        }
 +        let codex_home = self.config.codex_home.as_path();
 +        let cwd = self.config.cwd.as_path();
 +        let preview = match rewind::preview_restore(codex_home, cwd, thread_id, index) {
@@ -2592,11 +2834,9 @@ index 0000000000000000000000000000000000000000..0c52904427584bf9014d1fec732ff9e8
 +        request: RewindRestoreRequest,
 +    ) {
 +        // The file-restoring rewind reverts the conversation; refuse while a
-+        // side conversation is active, exactly like the conversation-only paths.
-+        if self.chat_widget.side_conversation_active() {
-+            self.reset_backtrack_state();
-+            self.chat_widget
-+                .add_error_message(SIDE_EDIT_PREVIOUS_UNAVAILABLE_MESSAGE.to_string());
++        // side conversation is active or a turn is running, exactly like the
++        // other rewind paths.
++        if self.rewind_blocked_notice() {
 +            return;
 +        }
 +
@@ -2679,6 +2919,11 @@ index 0000000000000000000000000000000000000000..0c52904427584bf9014d1fec732ff9e8
 +    /// Restores workspace files from snapshot `index` in the given
 +    /// conversation's chain.
 +    pub(crate) fn rewind_restore_snapshot(&mut self, thread_id: &str, index: u64) {
++        if self.chat_widget.side_conversation_active() {
++            self.chat_widget
++                .add_error_message(SIDE_EDIT_PREVIOUS_UNAVAILABLE_MESSAGE.to_string());
++            return;
++        }
 +        // Like opencode's revert flow, refuse to touch the workspace while a
 +        // turn is running: restoring mid-turn would race the agent's writes
 +        // and interleave file states.
@@ -2727,9 +2972,12 @@ index 0000000000000000000000000000000000000000..0c52904427584bf9014d1fec732ff9e8
 +        let Some((restore_thread_id, snapshot_index)) =
 +            self.resolve_rewind_restore_target(&request)
 +        else {
-+            self.chat_widget.add_error_message(
-+                "No matching file snapshot found for this message; files were not restored."
-+                    .to_string(),
++            // The conversation revert already completed; files are left
++            // untouched when no snapshot matches, which is a completed
++            // outcome rather than a failure.
++            self.chat_widget.add_info_message(
++                "Conversation rewound; files were not restored (no matching snapshot).".to_string(),
++                /*hint*/ None,
 +            );
 +            return;
 +        };
@@ -2780,6 +3028,16 @@ index 0000000000000000000000000000000000000000..0c52904427584bf9014d1fec732ff9e8
 +
 +/// Builds the `/rewind` scope picker (files and/or conversation rollback).
 +pub(crate) fn rewind_scope_selection_params() -> SelectionViewParams {
++    rewind_scope_selection_params_with_snapshot_state(/*has_snapshots*/ true)
++}
++
++/// Builds the `/rewind` scope picker with a note when no snapshots exist yet.
++fn rewind_scope_selection_params_with_snapshot_state(has_snapshots: bool) -> SelectionViewParams {
++    let no_snapshots_note = if has_snapshots {
++        ""
++    } else {
++        " (no snapshots yet; conversation only)"
++    };
 +    SelectionViewParams {
 +        view_id: Some("rewind_scope"),
 +        title: Some(REWIND_TITLE.to_string()),
@@ -2789,9 +3047,9 @@ index 0000000000000000000000000000000000000000..0c52904427584bf9014d1fec732ff9e8
 +        items: vec![
 +            SelectionItem {
 +                name: "Files and conversation".to_string(),
-+                description: Some(
-+                    "Restore workspace files and fork the chat before a message".to_string(),
-+                ),
++                description: Some(format!(
++                    "Restore workspace files and fork the chat before a message{no_snapshots_note}"
++                )),
 +                actions: vec![Box::new(|tx| {
 +                    tx.send(AppEvent::OpenRewindMessagePicker {
 +                        restore_files: /*restore_files*/ true,
@@ -2815,7 +3073,9 @@ index 0000000000000000000000000000000000000000..0c52904427584bf9014d1fec732ff9e8
 +            },
 +            SelectionItem {
 +                name: "Files only".to_string(),
-+                description: Some("Restore workspace files from an earlier snapshot".to_string()),
++                description: Some(format!(
++                    "Restore workspace files from an earlier snapshot{no_snapshots_note}"
++                )),
 +                actions: vec![Box::new(|tx| {
 +                    tx.send(AppEvent::OpenRewindSnapshotPicker);
 +                })],
@@ -2829,6 +3089,7 @@ index 0000000000000000000000000000000000000000..0c52904427584bf9014d1fec732ff9e8
 +
 +fn snapshot_label(snapshot: &rewind::RewindSnapshotInfo) -> String {
 +    let timestamp = chrono::DateTime::from_timestamp(snapshot.created_at, /*nsecs*/ 0)
++        .map(|dt| dt.with_timezone(&chrono::Local))
 +        .map(|dt| dt.format("%Y-%m-%d %H:%M").to_string())
 +        .unwrap_or_else(|| "unknown time".to_string());
 +    let files = match snapshot.changed_file_count {
@@ -2842,40 +3103,51 @@ index 0000000000000000000000000000000000000000..0c52904427584bf9014d1fec732ff9e8
 +}
 diff --git a/codex-rs/tui/src/rewind/mod.rs b/codex-rs/tui/src/rewind/mod.rs
 new file mode 100644
-index 0000000000000000000000000000000000000000..40ba82e65515a05481940a3d5a44600c16812be1
+index 0000000000000000000000000000000000000000..dc2b8d97459fe1cb42fc9ff3b0910a84663be8cc
 --- /dev/null
 +++ b/codex-rs/tui/src/rewind/mod.rs
-@@ -0,0 +1,1403 @@
+@@ -0,0 +1,2183 @@
 +//! File snapshots for `/rewind`.
 +//!
 +//! Before each user turn the TUI snapshots the workspace so the user can roll
 +//! back file changes. Each conversation owns an independent snapshot chain
 +//! under `~/.codex/snapshots/<workspace-hash>/threads/<conversation-id>/`; a
-+//! snapshot directory holds a `manifest.json` and the captured files under
-+//! `files/`. The walk excludes `.git` and, by default, respects `.gitignore`
-+//! files.
++//! snapshot directory holds `manifest.json`, a `meta.json` listing sidecar,
++//! and content objects under `<workspace>/objects/`. The walk excludes `.git`
++//! and, by default, respects `.gitignore` files.
 +//!
 +//! Storage is content-addressed like a lightweight object database (no git
 +//! involved): every unique file content is stored once under
-+//! `<workspace>/objects/<sha256>` and each snapshot's `files/` entries are
-+//! hardlinks into that object store. Unchanged files are linked from the
-+//! previous snapshot without re-reading them, so repeated turns are cheap and
-+//! every snapshot is self-contained for restore. Each conversation keeps its
-+//! most recent snapshots (configurable via `rewind_max_snapshots`), and
-+//! objects no longer referenced by any retained manifest are
-+//! garbage-collected. A best-effort per-workspace lock prevents concurrent
-+//! codEx instances from colliding on snapshot indices.
++//! `<workspace>/objects/<sha256>` and snapshot manifests reference those
++//! objects directly. Unchanged files reuse the previous snapshot's object
++//! without re-reading them, so repeated turns are cheap; v4 snapshots also
++//! carry a small `meta.json` sidecar so pickers do not parse full manifests
++//! and never materialize a per-snapshot file tree. Legacy v2/v3 snapshots
++//! (which stored hardlinks under `files/`) remain listable and restorable.
++//! Each conversation keeps its most recent snapshots (configurable via
++//! `rewind_max_snapshots`), and objects no longer referenced by any retained
++//! manifest are garbage-collected in batches. A best-effort per-workspace
++//! lock prevents concurrent codEx instances from colliding on snapshot
++//! indices.
 +
++use std::collections::BTreeMap;
 +use std::collections::BTreeSet;
 +use std::collections::HashMap;
 +use std::collections::HashSet;
 +use std::fs;
 +use std::fs::OpenOptions;
 +use std::io;
++use std::io::Read;
++use std::io::Write;
 +use std::path::Component;
 +use std::path::Path;
 +use std::path::PathBuf;
++use std::sync::atomic::AtomicU64;
++use std::sync::atomic::Ordering;
 +use std::time::UNIX_EPOCH;
++
++#[cfg(unix)]
++use std::os::unix::fs::PermissionsExt;
 +
 +use ignore::WalkBuilder;
 +use serde::Deserialize;
@@ -2887,22 +3159,49 @@ index 0000000000000000000000000000000000000000..40ba82e65515a05481940a3d5a44600c
 +/// the `rewind_max_snapshots` config default. Tests use this constant.
 +#[cfg(test)]
 +pub(crate) const DEFAULT_MAX_SNAPSHOTS: usize = 100;
-+/// Current manifest format version.
-+const MANIFEST_VERSION: u32 = 3;
++/// Current manifest format version. v4 snapshots reference content objects
++/// directly from the manifest instead of mirroring every file into a
++/// per-snapshot `files/` tree, and store a lightweight `meta.json` sidecar for
++/// fast listing.
++const MANIFEST_VERSION: u32 = 4;
 +/// Older manifest versions that still deserialize: v2 predates the
-+/// `respect_gitignore`, `skipped`, `prompt_hash`, and `path_bytes` fields.
-+const LEGACY_MANIFEST_VERSION: u32 = 2;
++/// `respect_gitignore`, `skipped`, `prompt_hash`, and `path_bytes` fields;
++/// v3 snapshots materialize their content under `files/`. Both legacy formats
++/// remain restorable.
++const MIN_LEGACY_MANIFEST_VERSION: u32 = 2;
++const MAX_LEGACY_MANIFEST_VERSION: u32 = 3;
++/// Version of the lightweight listing sidecar.
++const META_VERSION: u32 = 1;
 +/// Prompt excerpt length stored in the manifest.
 +const PROMPT_EXCERPT_CHARS: usize = 200;
 +
 +const MANIFEST_FILE_NAME: &str = "manifest.json";
++const META_FILE_NAME: &str = "meta.json";
 +const FILES_DIR_NAME: &str = "files";
 +const OBJECTS_DIR_NAME: &str = "objects";
 +const THREADS_DIR_NAME: &str = "threads";
++const GC_PENDING_FILE_NAME: &str = "gc-pending.json";
 +const LOCK_DIR_NAME: &str = ".lock";
 +const LOCK_PID_FILE: &str = "pid";
 +const LOCK_STARTTIME_FILE: &str = "starttime";
 +const TMP_FILE_PREFIX: &str = "tmp-";
++/// Copy buffer shared by object capture and restore.
++const COPY_BUFFER_SIZE: usize = 64 * 1024;
++/// Files whose mtime is within this margin of the reference snapshot's
++/// capture time are "racy": a write in the same filesystem timestamp tick
++/// could leave size+mtime unchanged, so content is verified by hash.
++const RACY_MARGIN_NS: i128 = 2_000_000_000;
++
++/// Deferred object garbage collection limits. Unreferenced objects from
++/// pruned snapshots are remembered in `gc-pending.json` and collected in
++/// batches so an ordinary turn never scans every retained manifest.
++#[cfg(test)]
++const GC_PENDING_OBJECTS_LIMIT: usize = 1;
++#[cfg(not(test))]
++const GC_PENDING_OBJECTS_LIMIT: usize = 256;
++const GC_PENDING_BYTES_LIMIT: u64 = 64 * 1024 * 1024;
++
++static TMP_FILE_SEQUENCE: AtomicU64 = AtomicU64::new(0);
 +
 +#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 +pub(crate) struct SnapshotFileEntry {
@@ -2917,8 +3216,13 @@ index 0000000000000000000000000000000000000000..40ba82e65515a05481940a3d5a44600c
 +    pub(crate) size: u64,
 +    pub(crate) mtime_ns: i128,
 +    /// Object-store id (sha256 of the content); the snapshot's `files/` copy
-+    /// is a hardlink to `objects/<id>`.
++    /// is a hardlink to `objects/<id>` for legacy v2/v3 snapshots; v4
++    /// manifests reference `objects/<id>` directly.
 +    pub(crate) object: String,
++    /// Unix permission bits captured for this path. Content objects are
++    /// shared by many paths, so per-path mode must live in the manifest entry.
++    #[serde(default, skip_serializing_if = "Option::is_none")]
++    pub(crate) mode: Option<u32>,
 +}
 +
 +/// A path that could not be captured at snapshot time (unreadable file, or a
@@ -2935,6 +3239,10 @@ index 0000000000000000000000000000000000000000..40ba82e65515a05481940a3d5a44600c
 +pub(crate) struct SnapshotManifest {
 +    pub(crate) version: u32,
 +    pub(crate) created_at: i64,
++    /// Capture time with nanosecond precision, used for racy-timestamp
++    /// detection. Legacy manifests fall back to `created_at` seconds.
++    #[serde(default, skip_serializing_if = "Option::is_none")]
++    pub(crate) created_at_ns: Option<i128>,
 +    /// Excerpt of the user message that triggered this snapshot.
 +    pub(crate) prompt: String,
 +    /// sha256 (hex) of the full trimmed prompt, for exact message matching.
@@ -2951,6 +3259,45 @@ index 0000000000000000000000000000000000000000..40ba82e65515a05481940a3d5a44600c
 +    /// Defaults to `true` for legacy manifests.
 +    #[serde(default = "default_true")]
 +    pub(crate) respect_gitignore: bool,
++    /// Number of paths that differ from the previous snapshot. Stored in v4
++    /// manifests so listing does not have to diff full file lists. Legacy
++    /// manifests leave this absent and are diffed on read.
++    #[serde(default, skip_serializing_if = "Option::is_none")]
++    pub(crate) changed_file_count: Option<usize>,
++}
++
++/// Lightweight snapshot header used by the pickers. Written next to the full
++/// manifest for v4 snapshots so opening a picker does not parse one file list
++/// per retained snapshot.
++#[derive(Debug, Clone, Serialize, Deserialize)]
++struct SnapshotMeta {
++    version: u32,
++    created_at: i64,
++    prompt: String,
++    #[serde(default, skip_serializing_if = "Option::is_none")]
++    prompt_hash: Option<String>,
++    #[serde(default)]
++    changed_file_count: usize,
++    /// Length of the manifest this sidecar was written for. Listing compares
++    /// it against the manifest file so a stale or mismatched sidecar falls
++    /// back to parsing the manifest instead of showing a different prompt.
++    #[serde(default)]
++    manifest_len: u64,
++}
++
++/// One object queued for deferred garbage collection.
++#[derive(Debug, Clone, Serialize, Deserialize)]
++struct PendingGcObject {
++    id: String,
++    size: u64,
++}
++
++/// Objects from pruned or abandoned snapshots that may no longer be
++/// referenced. Collected in batches by [`garbage_collect_objects`].
++#[derive(Debug, Default, Serialize, Deserialize)]
++struct PendingGc {
++    #[serde(default)]
++    objects: BTreeMap<String, u64>,
 +}
 +
 +/// Metadata about a stored snapshot, used by the `/rewind` pickers.
@@ -2991,11 +3338,7 @@ index 0000000000000000000000000000000000000000..40ba82e65515a05481940a3d5a44600c
 +fn workspace_hash(cwd: &Path) -> String {
 +    let canonical = fs::canonicalize(cwd).unwrap_or_else(|_| cwd.to_path_buf());
 +    let digest = Sha256::digest(canonical.to_string_lossy().as_bytes());
-+    let mut hex = String::with_capacity(16);
-+    for byte in digest.iter().take(8) {
-+        hex.push_str(&format!("{byte:02x}"));
-+    }
-+    hex
++    hex_encode(&digest[..8])
 +}
 +
 +/// Directory holding one conversation's snapshot chain.
@@ -3028,11 +3371,10 @@ index 0000000000000000000000000000000000000000..40ba82e65515a05481940a3d5a44600c
 +/// Takes a snapshot of `cwd` for a conversation before a user turn.
 +///
 +/// The snapshot directory is numbered with the next unused index in the
-+/// conversation's chain. Changed files are stored once in the workspace
-+/// object store and linked into the snapshot's `files/` directory; files
-+/// unchanged since the previous snapshot are linked from the previous
-+/// snapshot without being re-read. Returns the path of the new snapshot
-+/// directory.
++/// conversation's chain. Changed files are streamed once into the workspace
++/// object store (hash and copy in one pass); files unchanged since the
++/// previous snapshot reuse its object without being re-read. Returns the path
++/// of the new snapshot directory.
 +#[cfg(test)]
 +pub(crate) fn take_snapshot(
 +    codex_home: &Path,
@@ -3109,16 +3451,19 @@ index 0000000000000000000000000000000000000000..40ba82e65515a05481940a3d5a44600c
 +
 +    let index = next_snapshot_index(&chain_root)?;
 +    let snapshot_dir = chain_root.join(format!("{index:06}"));
-+    let files_dir = snapshot_dir.join(FILES_DIR_NAME);
-+    fs::create_dir_all(&files_dir)?;
++    fs::create_dir_all(&snapshot_dir)?;
 +
 +    // The fast path reuses the newest earlier snapshot: this conversation's
 +    // when one exists, otherwise the newest snapshot of any conversation in
 +    // this workspace, so resumed/forked conversations do not re-hash files
 +    // that are unchanged on disk.
-+    let previous =
-+        previous_snapshot(&chain_root, index).or_else(|| newest_workspace_snapshot(&root));
-+    let previous_files = previous
++    let own_previous = previous_snapshot(&chain_root, index);
++    let previous_is_local = own_previous.is_some();
++    let previous = own_previous.or_else(|| newest_workspace_snapshot(&root));
++    let previous_captured_at_ns = previous
++        .as_ref()
++        .map(|(_, manifest)| manifest_captured_at_ns(manifest));
++    let mut previous_files = previous
 +        .as_ref()
 +        .map(|(_, manifest)| {
 +            manifest
@@ -3127,7 +3472,7 @@ index 0000000000000000000000000000000000000000..40ba82e65515a05481940a3d5a44600c
 +                .map(|entry| {
 +                    (
 +                        entry_path(entry),
-+                        (entry.size, entry.mtime_ns, entry.object.clone()),
++                        (entry.size, entry.mtime_ns, entry.object.clone(), entry.mode),
 +                    )
 +                })
 +                .collect::<HashMap<_, _>>()
@@ -3136,6 +3481,10 @@ index 0000000000000000000000000000000000000000..40ba82e65515a05481940a3d5a44600c
 +
 +    let mut skipped = Vec::new();
 +    let mut skipped_paths = Vec::new();
++    let mut changed_file_count = 0usize;
++    let mut published_objects = Vec::new();
++    let mut capture_buffer = vec![0u8; COPY_BUFFER_SIZE];
++    let captured_at_ns = now_unix_nanos();
 +    // Walk and manifest writing happen inside a closure so a failure can
 +    // clean up the partially written snapshot directory before returning.
 +    // Orphaned objects from the failed walk are reclaimed by the next
@@ -3181,11 +3530,16 @@ index 0000000000000000000000000000000000000000..40ba82e65515a05481940a3d5a44600c
 +            if is_ignored_path(relative) {
 +                continue;
 +            }
++            let previous_entry = previous_files.remove(relative);
++            let had_previous = previous_entry.is_some();
 +            // Unreadable or vanishing files are skipped instead of failing
 +            // the whole snapshot; a later restore leaves them untouched.
 +            let metadata = match entry.metadata() {
 +                Ok(metadata) => metadata,
 +                Err(_) => {
++                    if had_previous {
++                        changed_file_count += 1;
++                    }
 +                    record_skip(&mut skipped, &mut skipped_paths, relative);
 +                    continue;
 +                }
@@ -3194,78 +3548,137 @@ index 0000000000000000000000000000000000000000..40ba82e65515a05481940a3d5a44600c
 +            let mtime_ns = match mtime_nanos(&metadata) {
 +                Ok(mtime) => mtime,
 +                Err(_) => {
++                    if had_previous {
++                        changed_file_count += 1;
++                    }
 +                    record_skip(&mut skipped, &mut skipped_paths, relative);
 +                    continue;
 +                }
 +            };
-+            let dest = files_dir.join(relative);
-+            if let Some(parent) = dest.parent() {
-+                fs::create_dir_all(parent)?;
-+            }
++            let mode = entry_mode(&metadata);
 +
 +            // Fast path: unchanged since the reference snapshot, so its
-+            // physical copy (an object hardlink) can be reused without
-+            // hashing the file. Same size and mtime are treated as unchanged.
-+            if let Some((previous_size, previous_mtime, previous_object)) =
-+                previous_files.get(relative)
-+                && *previous_size == size
-+                && *previous_mtime == mtime_ns
-+                && let Some((previous_dir, _)) = &previous
-+                && previous_dir.join(FILES_DIR_NAME).join(relative).is_file()
++            // object can be referenced directly without hashing or copying
++            // the file. Same size and mtime are treated as unchanged.
++            if let Some((previous_size, previous_mtime, previous_object, previous_mode)) =
++                previous_entry
++                && previous_size == size
++                && previous_mtime == mtime_ns
++                && objects_dir.join(&previous_object).is_file()
 +            {
-+                let previous_copy = previous_dir.join(FILES_DIR_NAME).join(relative);
-+                link_or_copy(&previous_copy, &dest)?;
-+                entries.push(SnapshotFileEntry {
-+                    path: relative.to_string_lossy().into_owned(),
-+                    path_bytes: raw_path_bytes(relative),
-+                    size,
-+                    mtime_ns,
-+                    object: previous_object.clone(),
-+                });
-+                continue;
++                let stat_safe = previous_captured_at_ns
++                    .is_some_and(|captured| !is_racy_mtime(mtime_ns, captured));
++                let content_same = stat_safe
++                    || hash_file_content(path)
++                        .ok()
++                        .is_some_and(|hash| hash == previous_object);
++                if content_same {
++                    if previous_mode.is_some() && previous_mode != mode {
++                        changed_file_count += 1;
++                    }
++                    entries.push(SnapshotFileEntry {
++                        path: relative.to_string_lossy().into_owned(),
++                        path_bytes: raw_path_bytes(relative),
++                        size,
++                        mtime_ns,
++                        object: previous_object,
++                        mode,
++                    });
++                    continue;
++                }
 +            }
 +
-+            // Changed or new: store the content once in the object store and
-+            // link it. Identical content from any earlier snapshot reuses the
-+            // same object.
-+            let object_id = match hash_file(path) {
-+                Ok(object_id) => object_id,
++            // Changed or new: stream the content into the object store once,
++            // hashing and copying in the same pass. Identical content from
++            // any earlier snapshot reuses the same object.
++            let mut source = match fs::File::open(path) {
++                Ok(file) => file,
 +                Err(_) => {
++                    if had_previous {
++                        changed_file_count += 1;
++                    }
 +                    record_skip(&mut skipped, &mut skipped_paths, relative);
 +                    continue;
 +                }
 +            };
-+            let object_path = objects_dir.join(&object_id);
-+            if !object_path.is_file() {
-+                publish_object(path, &object_path)?;
++            match store_object(&objects_dir, &mut source, size, cancel, &mut capture_buffer) {
++                Ok(object_id) => {
++                    published_objects.push(PendingGcObject {
++                        id: object_id.clone(),
++                        size,
++                    });
++                    changed_file_count += 1;
++                    entries.push(SnapshotFileEntry {
++                        path: relative.to_string_lossy().into_owned(),
++                        path_bytes: raw_path_bytes(relative),
++                        size,
++                        mtime_ns,
++                        object: object_id,
++                        mode,
++                    });
++                }
++                Err(StoreObjectError::Cancelled) => {
++                    return Err(io::Error::new(
++                        io::ErrorKind::Interrupted,
++                        "rewind snapshot cancelled",
++                    ));
++                }
++                Err(StoreObjectError::Store(err)) => return Err(err),
++                Err(StoreObjectError::Unreadable) => {
++                    if had_previous {
++                        changed_file_count += 1;
++                    }
++                    record_skip(&mut skipped, &mut skipped_paths, relative);
++                }
 +            }
-+            link_or_copy(&object_path, &dest)?;
-+            entries.push(SnapshotFileEntry {
-+                path: relative.to_string_lossy().into_owned(),
-+                path_bytes: raw_path_bytes(relative),
-+                size,
-+                mtime_ns,
-+                object: object_id,
-+            });
++        }
++        if previous_is_local {
++            changed_file_count += previous_files.len();
++        } else {
++            // The object-reuse seed came from another conversation (or there
++            // was no seed). Its file list is not this chain's previous state,
++            // so report every captured file instead of a bogus foreign diff.
++            changed_file_count = entries.len();
 +        }
 +        entries.sort_by(|a, b| a.path.cmp(&b.path));
 +
 +        let manifest = SnapshotManifest {
 +            version: MANIFEST_VERSION,
-+            created_at: now_unix_seconds(),
++            created_at: (captured_at_ns / 1_000_000_000) as i64,
++            created_at_ns: Some(captured_at_ns),
 +            prompt: prompt_excerpt(prompt),
 +            prompt_hash: Some(prompt_hash_hex(prompt)),
++            changed_file_count: Some(changed_file_count),
 +            files: entries,
 +            skipped,
 +            respect_gitignore,
 +        };
-+        write_manifest(&snapshot_dir, &manifest)
++        let manifest_len = write_manifest(&snapshot_dir, &manifest)?;
++        write_meta(
++            &snapshot_dir,
++            &SnapshotMeta {
++                version: META_VERSION,
++                created_at: manifest.created_at,
++                prompt: manifest.prompt,
++                prompt_hash: manifest.prompt_hash,
++                changed_file_count,
++                manifest_len,
++            },
++        )
 +    })();
 +    if let Err(err) = snapshot_result {
 +        let _ = fs::remove_dir_all(&snapshot_dir);
++        if !published_objects.is_empty() {
++            let _ = record_pending_gc(&root, &published_objects);
++            maybe_collect_garbage(&root);
++        }
 +        return Err(err);
 +    }
-+    prune_all_chains(&root, max_snapshots)?;
++    let removed_objects = prune_chain(&chain_root, max_snapshots);
++    if !removed_objects.is_empty() {
++        let _ = record_pending_gc(&root, &removed_objects);
++    }
++    maybe_collect_garbage(&root);
 +    Ok((snapshot_dir, skipped_paths))
 +}
 +
@@ -3318,7 +3731,7 @@ index 0000000000000000000000000000000000000000..40ba82e65515a05481940a3d5a44600c
 +    let Ok(read_dir) = fs::read_dir(chain_root) else {
 +        return Vec::new();
 +    };
-+    let mut manifests = Vec::new();
++    let mut directories = Vec::new();
 +    for entry in read_dir.flatten() {
 +        let Some(index) = entry
 +            .file_name()
@@ -3327,38 +3740,68 @@ index 0000000000000000000000000000000000000000..40ba82e65515a05481940a3d5a44600c
 +        else {
 +            continue;
 +        };
-+        // Skip directories without a usable manifest (e.g. interrupted
-+        // snapshots that were never cleaned up).
-+        let Some(manifest) = read_manifest(&entry.path()).ok().flatten() else {
++        // Skip directories without a manifest (e.g. interrupted snapshots
++        // that were never cleaned up).
++        let path = entry.path();
++        if !path.is_dir() || !path.join(MANIFEST_FILE_NAME).is_file() {
++            continue;
++        }
++        directories.push((index, path));
++    }
++    directories.sort_by_key(|(index, _)| *index);
++
++    let mut snapshots = Vec::with_capacity(directories.len());
++    let mut previous_files: Option<HashMap<PathBuf, (u64, i128)>> = None;
++    let mut previous_dir: Option<PathBuf> = None;
++    for (index, directory) in directories {
++        if let Some(meta) = read_meta(&directory) {
++            snapshots.push(RewindSnapshotInfo {
++                thread_id: thread_id.to_string(),
++                index,
++                created_at: meta.created_at,
++                prompt: meta.prompt,
++                prompt_hash: meta.prompt_hash,
++                changed_file_count: meta.changed_file_count,
++            });
++            // The next snapshot's diff can lazily reload this file list if it
++            // is a legacy manifest without its own recorded count.
++            previous_files = None;
++            previous_dir = Some(directory);
++            continue;
++        }
++        let Ok(Some(manifest)) = read_manifest(&directory) else {
 +            continue;
 +        };
-+        manifests.push((index, manifest));
-+    }
-+    manifests.sort_by_key(|(index, _)| *index);
-+
-+    let mut snapshots = Vec::with_capacity(manifests.len());
-+    let mut previous_files: Option<HashMap<PathBuf, (u64, i128)>> = None;
-+    for (index, manifest) in manifests {
-+        let files = manifest
-+            .files
-+            .iter()
-+            .map(|entry| (entry_path(entry), (entry.size, entry.mtime_ns)))
-+            .collect::<HashMap<_, _>>();
-+        let changed_file_count = match &previous_files {
-+            None => files.len(),
-+            Some(previous) => {
-+                let mut changed = files
-+                    .iter()
-+                    .filter(|(path, current)| previous.get(*path) != Some(current))
-+                    .count();
-+                changed += previous
-+                    .keys()
-+                    .filter(|path| !files.contains_key(*path))
-+                    .count();
-+                changed
++        let changed_file_count = if let Some(count) = manifest.changed_file_count {
++            previous_files = None;
++            previous_dir = Some(directory);
++            count
++        } else {
++            if previous_files.is_none()
++                && let Some(previous) = &previous_dir
++                && let Ok(Some(previous_manifest)) = read_manifest(previous)
++            {
++                previous_files = Some(file_stats(&previous_manifest));
 +            }
++            let files = file_stats(&manifest);
++            let count = match &previous_files {
++                None => files.len(),
++                Some(previous) => {
++                    let mut changed = files
++                        .iter()
++                        .filter(|(path, current)| previous.get(*path) != Some(current))
++                        .count();
++                    changed += previous
++                        .keys()
++                        .filter(|path| !files.contains_key(*path))
++                        .count();
++                    changed
++                }
++            };
++            previous_files = Some(files);
++            previous_dir = Some(directory);
++            count
 +        };
-+        previous_files = Some(files);
 +        snapshots.push(RewindSnapshotInfo {
 +            thread_id: thread_id.to_string(),
 +            index,
@@ -3369,6 +3812,14 @@ index 0000000000000000000000000000000000000000..40ba82e65515a05481940a3d5a44600c
 +        });
 +    }
 +    snapshots
++}
++
++fn file_stats(manifest: &SnapshotManifest) -> HashMap<PathBuf, (u64, i128)> {
++    manifest
++        .files
++        .iter()
++        .map(|entry| (entry_path(entry), (entry.size, entry.mtime_ns)))
++        .collect()
 +}
 +
 +/// Restores the workspace to the state captured in snapshot `index` of a
@@ -3407,29 +3858,65 @@ index 0000000000000000000000000000000000000000..40ba82e65515a05481940a3d5a44600c
 +            format!("snapshot {index} does not exist"),
 +        )
 +    })?;
++    let objects_dir = root.join(OBJECTS_DIR_NAME);
++    let uses_files_tree = manifest.version < MANIFEST_VERSION;
++    let captured_at_ns = manifest_captured_at_ns(&manifest);
 +
-+    // Preflight before any mutation.
++    // Preflight before any mutation. Resolve every content source and target
++    // problem up front, and record which files actually differ so an unchanged
++    // workspace is not rewritten.
 +    let mut problems = Vec::new();
-+    for entry in &manifest.files {
++    let mut safe_dirs = HashSet::new();
++    let mut checked_objects = HashSet::new();
++    let mut missing_objects = HashSet::new();
++    let mut copy_indices = Vec::new();
++    for (entry_index, entry) in manifest.files.iter().enumerate() {
 +        let relative = entry_path(entry);
 +        if let Err(err) = check_restore_path(&relative) {
 +            problems.push(format!("{}: {err}", entry.path));
 +            continue;
 +        }
-+        let source = snapshot_dir.join(FILES_DIR_NAME).join(&relative);
-+        if !source.is_file() {
-+            problems.push(format!("{}: snapshot content is missing", entry.path));
-+            continue;
++        if uses_files_tree {
++            let source = snapshot_dir.join(FILES_DIR_NAME).join(&relative);
++            if !source.is_file() {
++                problems.push(format!("{}: snapshot content is missing", entry.path));
++                continue;
++            }
++        } else {
++            if !is_object_id(&entry.object) {
++                problems.push(format!(
++                    "{}: unsafe object id recorded in snapshot",
++                    entry.path
++                ));
++                continue;
++            }
++            if !checked_objects.contains(&entry.object) {
++                if objects_dir.join(&entry.object).is_file() {
++                    checked_objects.insert(entry.object.clone());
++                } else {
++                    missing_objects.insert(entry.object.clone());
++                }
++            }
++            if missing_objects.contains(&entry.object) {
++                problems.push(format!("{}: snapshot content is missing", entry.path));
++                continue;
++            }
 +        }
 +        let target = cwd.join(&relative);
-+        if let Some(link) = symlinked_ancestor(cwd, &relative) {
++        if let Some(link) = symlinked_ancestor_cached(cwd, &relative, &mut safe_dirs) {
 +            problems.push(format!(
 +                "{}: refuses to write through symbolic link {}",
 +                entry.path,
 +                link.display()
 +            ));
-+        } else if target.is_dir() {
++            continue;
++        }
++        if fs::symlink_metadata(&target).is_ok_and(|metadata| metadata.file_type().is_dir()) {
 +            problems.push(format!("{}: target is a directory", entry.path));
++            continue;
++        }
++        if target_differs_from_entry(&target, entry, captured_at_ns) {
++            copy_indices.push(entry_index);
 +        }
 +    }
 +    if !problems.is_empty() {
@@ -3449,15 +3936,27 @@ index 0000000000000000000000000000000000000000..40ba82e65515a05481940a3d5a44600c
 +    let delete_candidates = delete_candidate_paths(cwd, &root, &manifest);
 +
 +    let mut restored = 0;
-+    for (sequence, entry) in manifest.files.iter().enumerate() {
++    let mut copy_buffer = vec![0u8; COPY_BUFFER_SIZE];
++    for entry_index in copy_indices {
++        let entry = &manifest.files[entry_index];
 +        let relative = entry_path(entry);
-+        let source = snapshot_dir.join(FILES_DIR_NAME).join(&relative);
++        let source = if uses_files_tree {
++            snapshot_dir.join(FILES_DIR_NAME).join(&relative)
++        } else {
++            objects_dir.join(&entry.object)
++        };
 +        let target = cwd.join(&relative);
 +        if let Some(parent) = target.parent() {
 +            fs::create_dir_all(parent)?;
 +        }
-+        copy_over_atomic(&source, &target, sequence)?;
-+        restore_mtime(&target, entry.mtime_ns);
++        copy_over_atomic(
++            &source,
++            &target,
++            entry_index,
++            entry.mtime_ns,
++            entry.mode,
++            &mut copy_buffer,
++        )?;
 +        restored += 1;
 +    }
 +
@@ -3472,9 +3971,88 @@ index 0000000000000000000000000000000000000000..40ba82e65515a05481940a3d5a44600c
 +    Ok(restored)
 +}
 +
++/// Object ids in v4 manifests are content hashes. Reject anything else so a
++/// hand-edited manifest cannot turn `objects/<id>` into a path escape.
++fn is_object_id(object: &str) -> bool {
++    object.len() == 64
++        && object
++            .bytes()
++            .all(|byte| matches!(byte, b'0'..=b'9' | b'a'..=b'f'))
++}
++
++/// Whether `target` differs from the snapshot entry. A symbolic link (or any
++/// non-regular target) always differs so restore replaces it rather than
++/// following it.
++fn target_differs_from_entry(
++    target: &Path,
++    entry: &SnapshotFileEntry,
++    captured_at_ns: i128,
++) -> bool {
++    match fs::symlink_metadata(target) {
++        Ok(metadata) => {
++            if !metadata.file_type().is_file() {
++                return true;
++            }
++            #[cfg(unix)]
++            if let Some(mode) = entry.mode
++                && metadata.permissions().mode() & 0o7777 != mode
++            {
++                return true;
++            }
++            let same_size = metadata.len() == entry.size;
++            let same_mtime = mtime_nanos(&metadata)
++                .map(|mtime| mtime == entry.mtime_ns)
++                .unwrap_or(false);
++            if !(same_size && same_mtime) {
++                return true;
++            }
++            if is_racy_mtime(entry.mtime_ns, captured_at_ns) {
++                return hash_file_content(target)
++                    .map(|hash| hash != entry.object)
++                    .unwrap_or(true);
++            }
++            false
++        }
++        Err(_) => true,
++    }
++}
++
++fn hash_file_content(path: &Path) -> io::Result<String> {
++    let mut file = fs::File::open(path)?;
++    let mut hasher = Sha256::new();
++    io::copy(&mut file, &mut hasher)?;
++    Ok(hex_encode(&hasher.finalize()))
++}
++
++/// `.gitignore` contents captured by a snapshot, keyed by relative path.
++/// Per-path object ids are the same sha256 content hash the delete walk
++/// computes from the current workspace.
++fn snapshot_gitignore_files(manifest: &SnapshotManifest) -> BTreeMap<PathBuf, String> {
++    manifest
++        .files
++        .iter()
++        .filter_map(|entry| {
++            let path = entry_path(entry);
++            (path.file_name() == Some(std::ffi::OsStr::new(".gitignore")))
++                .then(|| (path, entry.object.clone()))
++        })
++        .collect()
++}
++
++fn record_current_gitignore(relative: &Path, path: &Path, current: &mut BTreeMap<PathBuf, String>) {
++    if relative.file_name() == Some(std::ffi::OsStr::new(".gitignore")) {
++        current.insert(
++            relative.to_path_buf(),
++            hash_file_content(path).unwrap_or_default(),
++        );
++    }
++}
++
 +/// Computes the workspace files a restore would delete: files present now
-+/// that the snapshot neither recorded nor skipped, using the snapshot-time
-+/// `.gitignore` setting against the current workspace's `.gitignore` rules.
++/// that the snapshot neither recorded nor skipped. The snapshot-time
++/// `.gitignore` setting selects the walk, but deletions are skipped when the
++/// `.gitignore` contents themselves changed since the snapshot: a newly
++/// un-ignored path was invisible at snapshot time and must not be deleted.
 +fn delete_candidate_paths(cwd: &Path, root: &Path, manifest: &SnapshotManifest) -> Vec<PathBuf> {
 +    let manifest_paths = manifest
 +        .files
@@ -3488,6 +4066,7 @@ index 0000000000000000000000000000000000000000..40ba82e65515a05481940a3d5a44600c
 +        .collect::<Vec<_>>();
 +
 +    let mut candidates = Vec::new();
++    let mut current_gitignores = BTreeMap::new();
 +    for entry in workspace_walker(cwd, manifest.respect_gitignore, Some(root)) {
 +        let Ok(entry) = entry else {
 +            continue;
@@ -3501,6 +4080,7 @@ index 0000000000000000000000000000000000000000..40ba82e65515a05481940a3d5a44600c
 +        let Ok(relative) = entry.path().strip_prefix(cwd) else {
 +            continue;
 +        };
++        record_current_gitignore(relative, entry.path(), &mut current_gitignores);
 +        if is_ignored_path(relative) || manifest_paths.contains(relative) {
 +            continue;
 +        }
@@ -3511,6 +4091,9 @@ index 0000000000000000000000000000000000000000..40ba82e65515a05481940a3d5a44600c
 +            continue;
 +        }
 +        candidates.push(entry.path().to_path_buf());
++    }
++    if current_gitignores != snapshot_gitignore_files(manifest) {
++        return Vec::new();
 +    }
 +    candidates
 +}
@@ -3535,16 +4118,103 @@ index 0000000000000000000000000000000000000000..40ba82e65515a05481940a3d5a44600c
 +        )
 +    })?;
 +
++    // One workspace walk answers both questions: modified tracked files
++    // (restore count) and extra current files (delete count). The walker
++    // applies the snapshot-time gitignore setting, matching restore's delete
++    // walk. Tracked paths hidden by a newly edited `.gitignore` are rechecked
++    // after the walk so the restore count never depends on current ignore
++    // rules.
 +    let mut restore_count = 0;
-+    for entry in &manifest.files {
-+        let target = cwd.join(entry_path(entry));
-+        let differs = match fs::metadata(&target) {
++    let mut delete_count = 0;
++    let mut current_gitignores = BTreeMap::new();
++    let captured_at_ns = manifest_captured_at_ns(&manifest);
++    let mut manifest_files = manifest
++        .files
++        .iter()
++        .map(|entry| {
++            (
++                entry_path(entry),
++                (entry.size, entry.mtime_ns, entry.object.clone()),
++            )
++        })
++        .collect::<HashMap<_, _>>();
++    let skipped_prefixes = manifest
++        .skipped
++        .iter()
++        .map(skipped_path_to_pathbuf)
++        .collect::<Vec<_>>();
++    for walk_entry in workspace_walker(cwd, manifest.respect_gitignore, Some(&root)) {
++        let Ok(entry) = walk_entry else {
++            continue;
++        };
++        if !entry
++            .file_type()
++            .is_some_and(|file_type| file_type.is_file())
++        {
++            continue;
++        }
++        let Ok(relative) = entry.path().strip_prefix(cwd) else {
++            continue;
++        };
++        if is_ignored_path(relative) {
++            continue;
++        }
++        record_current_gitignore(relative, entry.path(), &mut current_gitignores);
++        if let Some((snapshot_size, snapshot_mtime, snapshot_object)) =
++            manifest_files.remove(relative)
++        {
++            let differs = match entry.metadata() {
++                Ok(metadata) => {
++                    let same_size = metadata.len() == snapshot_size;
++                    let same_mtime = mtime_nanos(&metadata)
++                        .map(|mtime| mtime == snapshot_mtime)
++                        .unwrap_or(false);
++                    if !(same_size && same_mtime) {
++                        true
++                    } else if is_racy_mtime(snapshot_mtime, captured_at_ns) {
++                        hash_file_content(entry.path())
++                            .map(|hash| hash != snapshot_object)
++                            .unwrap_or(true)
++                    } else {
++                        false
++                    }
++                }
++                Err(_) => true,
++            };
++            if differs {
++                restore_count += 1;
++            }
++        } else if !skipped_prefixes
++            .iter()
++            .any(|prefix| relative.starts_with(prefix))
++        {
++            delete_count += 1;
++        }
++    }
++    if current_gitignores != snapshot_gitignore_files(&manifest) {
++        delete_count = 0;
++    }
++    for (relative, (snapshot_size, snapshot_mtime, snapshot_object)) in manifest_files {
++        let target = cwd.join(&relative);
++        let differs = match fs::symlink_metadata(&target) {
 +            Ok(metadata) => {
-+                let same_size = metadata.len() == entry.size;
-+                let same_mtime = mtime_nanos(&metadata)
-+                    .map(|mtime| mtime == entry.mtime_ns)
-+                    .unwrap_or(false);
-+                !(same_size && same_mtime)
++                if !metadata.file_type().is_file() {
++                    true
++                } else {
++                    let same_size = metadata.len() == snapshot_size;
++                    let same_mtime = mtime_nanos(&metadata)
++                        .map(|mtime| mtime == snapshot_mtime)
++                        .unwrap_or(false);
++                    if !(same_size && same_mtime) {
++                        true
++                    } else if is_racy_mtime(snapshot_mtime, captured_at_ns) {
++                        hash_file_content(&target)
++                            .map(|hash| hash != snapshot_object)
++                            .unwrap_or(true)
++                    } else {
++                        false
++                    }
++                }
 +            }
 +            Err(_) => true,
 +        };
@@ -3552,8 +4222,6 @@ index 0000000000000000000000000000000000000000..40ba82e65515a05481940a3d5a44600c
 +            restore_count += 1;
 +        }
 +    }
-+
-+    let delete_count = delete_candidate_paths(cwd, &root, &manifest).len();
 +    Ok(RestorePreview {
 +        restore_count,
 +        delete_count,
@@ -3564,7 +4232,14 @@ index 0000000000000000000000000000000000000000..40ba82e65515a05481940a3d5a44600c
 +/// temporary file next to the target and renamed into place. The rename
 +/// replaces a symbolic link at the target instead of writing through it, and
 +/// replaces read-only files without an open-for-write on the target itself.
-+fn copy_over_atomic(source: &Path, target: &Path, sequence: usize) -> io::Result<()> {
++fn copy_over_atomic(
++    source: &Path,
++    target: &Path,
++    sequence: usize,
++    mtime_ns: i128,
++    mode: Option<u32>,
++    buffer: &mut [u8],
++) -> io::Result<()> {
 +    let target_dir = target.parent().ok_or_else(|| {
 +        io::Error::new(
 +            io::ErrorKind::InvalidInput,
@@ -3581,13 +4256,30 @@ index 0000000000000000000000000000000000000000..40ba82e65515a05481940a3d5a44600c
 +    ));
 +    let result = (|| -> io::Result<()> {
 +        let mut reader = fs::File::open(source)?;
-+        let permissions = reader.metadata()?.permissions();
++        let source_permissions = reader.metadata()?.permissions();
 +        let mut writer = OpenOptions::new()
 +            .write(true)
 +            .create_new(true)
 +            .open(&tmp_path)?;
-+        io::copy(&mut reader, &mut writer)?;
++        copy_stream(&mut reader, &mut writer, buffer)?;
 +        drop(writer);
++        // Set the timestamp while the temporary file is still writable; a
++        // read-only target mode would make a later open-for-write fail and
++        // leave the mtime at "now" (which breaks the size+mtime fast path).
++        if let Some(time) = system_time_from_nanos(mtime_ns) {
++            let tmp = OpenOptions::new().write(true).open(&tmp_path)?;
++            tmp.set_modified(time)?;
++        }
++        #[cfg(unix)]
++        let permissions = match mode {
++            Some(mode) => fs::Permissions::from_mode(mode & 0o7777),
++            None => source_permissions,
++        };
++        #[cfg(not(unix))]
++        let permissions = {
++            let _ = mode;
++            source_permissions
++        };
 +        fs::set_permissions(&tmp_path, permissions)?;
 +        fs::rename(&tmp_path, target)?;
 +        Ok(())
@@ -3611,13 +4303,30 @@ index 0000000000000000000000000000000000000000..40ba82e65515a05481940a3d5a44600c
 +        .git_exclude(false)
 +        .git_global(false)
 +        .require_git(false);
-+    if let Some(exclude_dir) = exclude_dir {
-+        let exclude = exclude_dir.to_path_buf();
-+        builder.filter_entry(move |entry| {
-+            let path = entry.path();
-+            path == exclude || !path.starts_with(&exclude)
-+        });
-+    }
++    let root = cwd.to_path_buf();
++    let exclude = exclude_dir.map(Path::to_path_buf);
++    builder.filter_entry(move |entry| {
++        let path = entry.path();
++        if let Some(exclude) = &exclude
++            && (path == exclude || path.starts_with(exclude))
++        {
++            return false;
++        }
++        // Restore temp files live next to their target for an atomic rename;
++        // a capture overlapping that window must never record them as real
++        // workspace files.
++        let name = entry.file_name().to_string_lossy();
++        if name.starts_with('.') && name.contains(".codEx-rewind-") {
++            return false;
++        }
++        // Never descend into git metadata (root or nested repositories).
++        // Filtering at directory-entry time avoids walking every object in
++        // `.git/objects` only to discard it later.
++        let relative = path.strip_prefix(&root).unwrap_or(path);
++        !relative
++            .components()
++            .any(|component| component.as_os_str() == std::ffi::OsStr::new(".git"))
++    });
 +    builder.build()
 +}
 +
@@ -3653,7 +4362,7 @@ index 0000000000000000000000000000000000000000..40ba82e65515a05481940a3d5a44600c
 +
 +/// Returns the newest snapshot directory and manifest below `current_index`.
 +fn previous_snapshot(chain_root: &Path, current_index: u64) -> Option<(PathBuf, SnapshotManifest)> {
-+    let mut best: Option<(u64, PathBuf, SnapshotManifest)> = None;
++    let mut candidates = Vec::new();
 +    for entry in fs::read_dir(chain_root).ok()?.flatten() {
 +        let Some(index) = entry
 +            .file_name()
@@ -3665,17 +4374,18 @@ index 0000000000000000000000000000000000000000..40ba82e65515a05481940a3d5a44600c
 +        if index >= current_index {
 +            continue;
 +        }
-+        let Some(manifest) = read_manifest(&entry.path()).ok().flatten() else {
-+            continue;
-+        };
-+        if best
-+            .as_ref()
-+            .is_none_or(|(best_index, _, _)| index > *best_index)
-+        {
-+            best = Some((index, entry.path(), manifest));
++        let path = entry.path();
++        if path.join(MANIFEST_FILE_NAME).is_file() {
++            candidates.push((index, path));
 +        }
 +    }
-+    best.map(|(_, directory, manifest)| (directory, manifest))
++    candidates.sort_by_key(|(index, _)| std::cmp::Reverse(*index));
++    for (_, directory) in candidates {
++        if let Ok(Some(manifest)) = read_manifest(&directory) {
++            return Some((directory, manifest));
++        }
++    }
++    None
 +}
 +
 +/// Returns the newest snapshot (by `created_at`) from any conversation chain
@@ -3683,22 +4393,56 @@ index 0000000000000000000000000000000000000000..40ba82e65515a05481940a3d5a44600c
 +/// that have no earlier snapshot of their own.
 +fn newest_workspace_snapshot(root: &Path) -> Option<(PathBuf, SnapshotManifest)> {
 +    let threads_dir = root.join(THREADS_DIR_NAME);
-+    let mut best: Option<(i64, PathBuf, SnapshotManifest)> = None;
++    let mut best: Option<(i64, PathBuf)> = None;
 +    for entry in fs::read_dir(&threads_dir).ok()?.flatten() {
 +        if !entry.path().is_dir() {
 +            continue;
 +        }
-+        let Some((directory, manifest)) = previous_snapshot(&entry.path(), u64::MAX) else {
++        let Some((directory, created_at)) = newest_chain_snapshot_header(&entry.path()) else {
 +            continue;
 +        };
 +        if best
 +            .as_ref()
-+            .is_none_or(|(created_at, _, _)| manifest.created_at > *created_at)
++            .is_none_or(|(best_created_at, _)| created_at > *best_created_at)
 +        {
-+            best = Some((manifest.created_at, directory, manifest));
++            best = Some((created_at, directory));
 +        }
 +    }
-+    best.map(|(_, directory, manifest)| (directory, manifest))
++    let (_, directory) = best?;
++    read_manifest(&directory)
++        .ok()
++        .flatten()
++        .map(|manifest| (directory, manifest))
++}
++
++/// Finds a chain's highest-index snapshot and reads only its created_at
++/// timestamp (from the meta sidecar when available), so cross-chain seeding
++/// does not parse every manifest in the workspace.
++fn newest_chain_snapshot_header(chain_root: &Path) -> Option<(PathBuf, i64)> {
++    let mut candidates = Vec::new();
++    for entry in fs::read_dir(chain_root).ok()?.flatten() {
++        let Some(index) = entry
++            .file_name()
++            .to_str()
++            .and_then(|name| name.parse::<u64>().ok())
++        else {
++            continue;
++        };
++        let path = entry.path();
++        if path.join(MANIFEST_FILE_NAME).is_file() {
++            candidates.push((index, path));
++        }
++    }
++    candidates.sort_by_key(|(index, _)| std::cmp::Reverse(*index));
++    for (_, path) in candidates {
++        if let Some(meta) = read_meta(&path) {
++            return Some((path, meta.created_at));
++        }
++        if let Ok(Some(manifest)) = read_manifest(&path) {
++            return Some((path, manifest.created_at));
++        }
++    }
++    None
 +}
 +
 +fn read_manifest(snapshot_dir: &Path) -> io::Result<Option<SnapshotManifest>> {
@@ -3709,7 +4453,9 @@ index 0000000000000000000000000000000000000000..40ba82e65515a05481940a3d5a44600c
 +    let contents = fs::read_to_string(&manifest_path)?;
 +    let manifest: SnapshotManifest = serde_json::from_str(&contents)
 +        .map_err(|err| io::Error::new(io::ErrorKind::InvalidData, err))?;
-+    if manifest.version != MANIFEST_VERSION && manifest.version != LEGACY_MANIFEST_VERSION {
++    let supported = manifest.version == MANIFEST_VERSION
++        || (MIN_LEGACY_MANIFEST_VERSION..=MAX_LEGACY_MANIFEST_VERSION).contains(&manifest.version);
++    if !supported {
 +        return Err(io::Error::new(
 +            io::ErrorKind::InvalidData,
 +            format!("unsupported snapshot manifest version {}", manifest.version),
@@ -3718,15 +4464,149 @@ index 0000000000000000000000000000000000000000..40ba82e65515a05481940a3d5a44600c
 +    Ok(Some(manifest))
 +}
 +
-+fn write_manifest(snapshot_dir: &Path, manifest: &SnapshotManifest) -> io::Result<()> {
-+    let contents = serde_json::to_string_pretty(manifest)
-+        .map_err(|err| io::Error::new(io::ErrorKind::InvalidData, err))?;
-+    // Write through a temporary file and rename so a crash never leaves a
-+    // truncated manifest behind.
-+    let final_path = snapshot_dir.join(MANIFEST_FILE_NAME);
-+    let tmp_path = snapshot_dir.join(format!("{MANIFEST_FILE_NAME}.tmp"));
++fn write_manifest(snapshot_dir: &Path, manifest: &SnapshotManifest) -> io::Result<u64> {
++    write_json_atomic(snapshot_dir, MANIFEST_FILE_NAME, manifest)
++}
++
++fn write_meta(snapshot_dir: &Path, meta: &SnapshotMeta) -> io::Result<()> {
++    write_json_atomic(snapshot_dir, META_FILE_NAME, meta).map(|_| ())
++}
++
++fn read_meta(snapshot_dir: &Path) -> Option<SnapshotMeta> {
++    let contents = fs::read(snapshot_dir.join(META_FILE_NAME)).ok()?;
++    let meta: SnapshotMeta = serde_json::from_slice(&contents).ok()?;
++    if meta.version != META_VERSION {
++        return None;
++    }
++    let manifest_len = fs::metadata(snapshot_dir.join(MANIFEST_FILE_NAME))
++        .ok()?
++        .len();
++    (meta.manifest_len != 0 && meta.manifest_len == manifest_len).then_some(meta)
++}
++
++/// Writes compact JSON through a temporary file and rename so readers never
++/// observe a truncated file. Manifests carry one entry per tracked file, so
++/// avoiding pretty-print whitespace keeps each turn's write small.
++fn write_json_atomic<T: Serialize>(directory: &Path, name: &str, value: &T) -> io::Result<u64> {
++    let contents =
++        serde_json::to_vec(value).map_err(|err| io::Error::new(io::ErrorKind::InvalidData, err))?;
++    let len = contents.len() as u64;
++    let final_path = directory.join(name);
++    let tmp_path = directory.join(format!("{name}.tmp"));
 +    match fs::write(&tmp_path, contents) {
 +        Ok(()) => match fs::rename(&tmp_path, &final_path) {
++            Ok(()) => Ok(len),
++            Err(err) => {
++                let _ = fs::remove_file(&tmp_path);
++                Err(err)
++            }
++        },
++        Err(err) => {
++            let _ = fs::remove_file(&tmp_path);
++            Err(err)
++        }
++    }
++}
++
++/// Prunes one conversation chain down to `max_snapshots` retained snapshots
++/// and removes interrupted snapshot directories (no manifest) that could
++/// never be restored. Returns the objects referenced by removed snapshots so
++/// they can be queued for deferred garbage collection. Only the chain being
++/// written is inspected; other conversations prune on their own next
++/// snapshot instead of every turn scanning every chain.
++fn prune_chain(chain_root: &Path, max_snapshots: usize) -> Vec<PendingGcObject> {
++    let mut snapshots = Vec::new();
++    let mut interrupted = Vec::new();
++    let Ok(read_dir) = fs::read_dir(chain_root) else {
++        return Vec::new();
++    };
++    for entry in read_dir.flatten() {
++        let Some(index) = entry
++            .file_name()
++            .to_str()
++            .and_then(|name| name.parse::<u64>().ok())
++        else {
++            continue;
++        };
++        let path = entry.path();
++        if !path.is_dir() {
++            continue;
++        }
++        if path.join(MANIFEST_FILE_NAME).is_file() {
++            snapshots.push((index, path));
++        } else {
++            interrupted.push(path);
++        }
++    }
++    for path in interrupted {
++        // Best effort: a directory that cannot be removed now is retried on
++        // the next snapshot, but it must never fail a capture that already
++        // wrote a valid snapshot.
++        let _ = fs::remove_dir_all(path);
++    }
++    snapshots.sort_by_key(|(index, _)| *index);
++    let overflow = snapshots.len().saturating_sub(max_snapshots);
++    let mut removed_objects = Vec::new();
++    let mut remaining = overflow;
++    for (_index, path) in snapshots {
++        if remaining == 0 {
++            break;
++        }
++        match read_manifest(&path) {
++            Ok(Some(manifest)) => {
++                for file in manifest.files {
++                    removed_objects.push(PendingGcObject {
++                        id: file.object,
++                        size: file.size,
++                    });
++                }
++                if fs::remove_dir_all(&path).is_ok() {
++                    remaining -= 1;
++                }
++            }
++            Ok(None) => {
++                // The manifest vanished between the scan and pruning; treat
++                // the directory as interrupted and keep the count in step.
++                if fs::remove_dir_all(&path).is_ok() {
++                    remaining -= 1;
++                }
++            }
++            // A corrupt manifest may be repairable by hand; keep the
++            // directory rather than silently destroying its contents.
++            Err(_) => {}
++        }
++    }
++    removed_objects
++}
++
++fn pending_gc_path(root: &Path) -> PathBuf {
++    root.join(GC_PENDING_FILE_NAME)
++}
++
++fn read_pending_gc(root: &Path) -> PendingGc {
++    fs::read(pending_gc_path(root))
++        .ok()
++        .and_then(|contents| serde_json::from_slice(&contents).ok())
++        .unwrap_or_default()
++}
++
++fn write_pending_gc(root: &Path, pending: &PendingGc) -> io::Result<()> {
++    let path = pending_gc_path(root);
++    if pending.objects.is_empty() {
++        return match fs::remove_file(&path) {
++            Ok(()) => Ok(()),
++            Err(err) if err.kind() == io::ErrorKind::NotFound => Ok(()),
++            Err(err) => Err(err),
++        };
++    }
++    let contents = serde_json::to_vec(pending)
++        .map_err(|err| io::Error::new(io::ErrorKind::InvalidData, err))?;
++    let tmp_path = root.join(format!(
++        "{TMP_FILE_PREFIX}gc-pending-{}",
++        std::process::id()
++    ));
++    match fs::write(&tmp_path, contents) {
++        Ok(()) => match fs::rename(&tmp_path, &path) {
 +            Ok(()) => Ok(()),
 +            Err(err) => {
 +                let _ = fs::remove_file(&tmp_path);
@@ -3740,55 +4620,38 @@ index 0000000000000000000000000000000000000000..40ba82e65515a05481940a3d5a44600c
 +    }
 +}
 +
-+/// Prunes a snapshot chain down to `max_snapshots` retained snapshots and
-+/// removes interrupted snapshot directories (no manifest) that could never
-+/// be restored.
-+fn prune_chain(chain_root: &Path, max_snapshots: usize) -> io::Result<()> {
-+    let mut valid = Vec::new();
-+    let mut interrupted = Vec::new();
-+    for entry in fs::read_dir(chain_root)?.flatten() {
-+        let Some(index) = entry
-+            .file_name()
-+            .to_str()
-+            .and_then(|name| name.parse::<u64>().ok())
-+        else {
-+            continue;
-+        };
-+        if !entry.path().is_dir() {
-+            continue;
-+        }
-+        match read_manifest(&entry.path()) {
-+            Ok(Some(_)) => valid.push(index),
-+            Ok(None) => interrupted.push(index),
-+            // A corrupt manifest may be repairable by hand; keep the
-+            // directory rather than silently destroying its contents.
-+            Err(_) => {}
-+        }
++fn record_pending_gc(root: &Path, objects: &[PendingGcObject]) -> io::Result<()> {
++    if objects.is_empty() {
++        return Ok(());
 +    }
-+    valid.sort_unstable();
-+    let overflow = valid.len().saturating_sub(max_snapshots);
-+    for index in valid.into_iter().take(overflow) {
-+        let dir = chain_root.join(format!("{index:06}"));
-+        fs::remove_dir_all(&dir)?;
++    let mut pending = read_pending_gc(root);
++    for object in objects {
++        pending.objects.insert(object.id.clone(), object.size);
 +    }
-+    for index in interrupted {
-+        let dir = chain_root.join(format!("{index:06}"));
-+        fs::remove_dir_all(&dir)?;
-+    }
-+    Ok(())
++    write_pending_gc(root, &pending)
 +}
 +
-+/// Prunes every conversation chain, then garbage-collects objects no longer
-+/// referenced by any retained manifest.
-+fn prune_all_chains(root: &Path, max_snapshots: usize) -> io::Result<()> {
-+    if let Ok(threads_dir) = fs::read_dir(root.join(THREADS_DIR_NAME)) {
-+        for entry in threads_dir.flatten() {
-+            if entry.path().is_dir() {
-+                prune_chain(&entry.path(), max_snapshots)?;
-+            }
-+        }
++/// Runs full object garbage collection once enough unreferenced candidates
++/// have accumulated. Batching keeps ordinary turns from parsing every
++/// retained manifest. Housekeeping is always best-effort: it must never fail
++/// a snapshot that was already written.
++fn maybe_collect_garbage(root: &Path) {
++    let Ok(contents) = fs::read(pending_gc_path(root)) else {
++        return;
++    };
++    let pending: PendingGc = serde_json::from_slice(&contents).unwrap_or_default();
++    let bytes = pending
++        .objects
++        .values()
++        .fold(0u64, |total, size| total.saturating_add(*size));
++    if pending.objects.len() >= GC_PENDING_OBJECTS_LIMIT || bytes >= GC_PENDING_BYTES_LIMIT {
++        // The pending file only acts as a trigger: a full mark/sweep always
++        // scans every retained manifest. Clear it whether or not this pass
++        // succeeds so one unreadable object or locked file cannot make every
++        // later turn rescan the whole store.
++        let _ = garbage_collect_objects(root);
++        let _ = write_pending_gc(root, &PendingGc::default());
 +    }
-+    garbage_collect_objects(root)
 +}
 +
 +/// Removes object-store entries no longer referenced by any retained
@@ -3796,8 +4659,18 @@ index 0000000000000000000000000000000000000000..40ba82e65515a05481940a3d5a44600c
 +fn garbage_collect_objects(root: &Path) -> io::Result<()> {
 +    let objects_dir = root.join(OBJECTS_DIR_NAME);
 +    let mut referenced = HashSet::new();
-+    let mut collect_chain = |chain_root: &Path| -> io::Result<()> {
-+        for entry in fs::read_dir(chain_root)?.flatten() {
++    let Ok(threads_dir) = fs::read_dir(root.join(THREADS_DIR_NAME)) else {
++        return Ok(());
++    };
++    for thread in threads_dir.flatten() {
++        if !thread.path().is_dir() {
++            continue;
++        }
++        let Ok(chain_entries) = fs::read_dir(thread.path()) else {
++            // Unknown contents: do not sweep objects that may be referenced.
++            return Ok(());
++        };
++        for entry in chain_entries.flatten() {
 +            let Some(_index) = entry
 +                .file_name()
 +                .to_str()
@@ -3805,19 +4678,17 @@ index 0000000000000000000000000000000000000000..40ba82e65515a05481940a3d5a44600c
 +            else {
 +                continue;
 +            };
-+            let Ok(Some(manifest)) = read_manifest(&entry.path()) else {
-+                continue;
-+            };
-+            for file in manifest.files {
-+                referenced.insert(file.object);
-+            }
-+        }
-+        Ok(())
-+    };
-+    if let Ok(threads_dir) = fs::read_dir(root.join(THREADS_DIR_NAME)) {
-+        for entry in threads_dir.flatten() {
-+            if entry.path().is_dir() {
-+                collect_chain(&entry.path())?;
++            match read_manifest(&entry.path()) {
++                Ok(Some(manifest)) => {
++                    for file in manifest.files {
++                        referenced.insert(file.object);
++                    }
++                }
++                Ok(None) => {}
++                // A corrupt or newer-version manifest keeps its objects: the
++                // snapshot may be repairable by hand, or belong to a newer
++                // codEx that will come back after a downgrade.
++                Err(_) => return Ok(()),
 +            }
 +        }
 +    }
@@ -3838,6 +4709,11 @@ index 0000000000000000000000000000000000000000..40ba82e65515a05481940a3d5a44600c
 +        if name.starts_with(TMP_FILE_PREFIX) || !referenced.contains(&name) {
 +            let _ = fs::remove_file(entry.path());
 +        }
++    }
++    match fs::remove_file(pending_gc_path(root)) {
++        Ok(()) => {}
++        Err(err) if err.kind() == io::ErrorKind::NotFound => {}
++        Err(err) => return Err(err),
 +    }
 +    Ok(())
 +}
@@ -3897,6 +4773,7 @@ index 0000000000000000000000000000000000000000..40ba82e65515a05481940a3d5a44600c
 +    Ok(())
 +}
 +
++#[cfg(unix)]
 +fn lock_owner_alive(lock_directory: &Path) -> bool {
 +    let Ok(pid_text) = fs::read_to_string(lock_directory.join(LOCK_PID_FILE)) else {
 +        return false;
@@ -3928,6 +4805,7 @@ index 0000000000000000000000000000000000000000..40ba82e65515a05481940a3d5a44600c
 +
 +/// Reads the process start time (clock ticks since boot) from
 +/// `/proc/<pid>/stat`; field 22 in the field list.
++#[cfg(unix)]
 +fn process_start_time(pid: u32) -> Option<u64> {
 +    let stat = fs::read_to_string(format!("/proc/{pid}/stat")).ok()?;
 +    let fields_after_comm = stat.rsplit_once(')')?.1;
@@ -3937,63 +4815,195 @@ index 0000000000000000000000000000000000000000..40ba82e65515a05481940a3d5a44600c
 +        .and_then(|token| token.parse().ok())
 +}
 +
++#[cfg(windows)]
++fn lock_owner_alive(lock_directory: &Path) -> bool {
++    use windows_sys::Win32::Foundation::CloseHandle;
++    use windows_sys::Win32::Foundation::FILETIME;
++    use windows_sys::Win32::System::Threading::GetProcessTimes;
++    use windows_sys::Win32::System::Threading::OpenProcess;
++    use windows_sys::Win32::System::Threading::PROCESS_QUERY_LIMITED_INFORMATION;
++
++    let Ok(pid_text) = fs::read_to_string(lock_directory.join(LOCK_PID_FILE)) else {
++        return false;
++    };
++    let Ok(pid) = pid_text.trim().parse::<u32>() else {
++        return false;
++    };
++    if pid == std::process::id() {
++        return true;
++    }
++    let handle = unsafe { OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid) };
++    if handle.is_null() {
++        return false;
++    }
++    let mut creation = FILETIME::default();
++    let mut exit = FILETIME::default();
++    let mut kernel = FILETIME::default();
++    let mut user = FILETIME::default();
++    let ok = unsafe { GetProcessTimes(handle, &mut creation, &mut exit, &mut kernel, &mut user) };
++    unsafe {
++        CloseHandle(handle);
++    }
++    if ok == 0 {
++        // Cannot verify the identity; assume alive rather than steal a lock.
++        return true;
++    }
++    let created_at = (u64::from(creation.dwHighDateTime) << 32) | u64::from(creation.dwLowDateTime);
++    let Ok(recorded_text) = fs::read_to_string(lock_directory.join(LOCK_STARTTIME_FILE)) else {
++        return true;
++    };
++    let Ok(recorded) = recorded_text.trim().parse::<u64>() else {
++        return true;
++    };
++    created_at == recorded
++}
++
++#[cfg(windows)]
++fn process_start_time(pid: u32) -> Option<u64> {
++    use windows_sys::Win32::Foundation::CloseHandle;
++    use windows_sys::Win32::Foundation::FILETIME;
++    use windows_sys::Win32::System::Threading::GetProcessTimes;
++    use windows_sys::Win32::System::Threading::OpenProcess;
++    use windows_sys::Win32::System::Threading::PROCESS_QUERY_LIMITED_INFORMATION;
++
++    let handle = unsafe { OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid) };
++    if handle.is_null() {
++        return None;
++    }
++    let mut creation = FILETIME::default();
++    let mut exit = FILETIME::default();
++    let mut kernel = FILETIME::default();
++    let mut user = FILETIME::default();
++    let ok = unsafe { GetProcessTimes(handle, &mut creation, &mut exit, &mut kernel, &mut user) };
++    unsafe {
++        CloseHandle(handle);
++    }
++    (ok != 0)
++        .then(|| (u64::from(creation.dwHighDateTime) << 32) | u64::from(creation.dwLowDateTime))
++}
++
++#[cfg(not(any(unix, windows)))]
++fn lock_owner_alive(lock_directory: &Path) -> bool {
++    let Ok(pid_text) = fs::read_to_string(lock_directory.join(LOCK_PID_FILE)) else {
++        return false;
++    };
++    pid_text.trim().parse::<u32>() == Ok(std::process::id())
++        || pid_text
++            .trim()
++            .parse::<u32>()
++            .is_ok_and(|_| lock_directory.join(LOCK_STARTTIME_FILE).is_file())
++}
++
++#[cfg(not(any(unix, windows)))]
++fn process_start_time(_pid: u32) -> Option<u64> {
++    None
++}
++
 +impl Drop for WorkspaceLock {
 +    fn drop(&mut self) {
 +        let _ = fs::remove_dir_all(&self.directory);
 +    }
 +}
 +
-+/// Hardlinks `source` into `dest`, falling back to a copy on filesystems that
-+/// do not support hardlinks.
-+fn link_or_copy(source: &Path, dest: &Path) -> io::Result<()> {
-+    match fs::hard_link(source, dest) {
-+        Ok(()) => Ok(()),
-+        Err(_) => fs::copy(source, dest).map(|_| ()),
-+    }
++enum StoreObjectError {
++    /// The source file could not be read; the snapshot records it as skipped.
++    Unreadable,
++    /// The caller cancelled the capture.
++    Cancelled,
++    /// Writing the object store failed; abort the whole snapshot.
++    Store(io::Error),
 +}
 +
-+/// Publishes a file into the object store atomically: it is written to a
-+/// temporary name first and renamed into place, so readers never observe a
-+/// partially written object.
-+fn publish_object(source: &Path, object_path: &Path) -> io::Result<()> {
-+    let objects_dir = object_path
-+        .parent()
-+        .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, "object path has no parent"))?;
++/// Streams an opened source file into the content-addressed object store,
++/// hashing and copying in one pass. The object is published by rename so a
++/// concurrent reader never observes a partial object.
++fn store_object(
++    objects_dir: &Path,
++    source: &mut fs::File,
++    size: u64,
++    cancel: Option<&SnapshotCancel>,
++    buffer: &mut [u8],
++) -> Result<String, StoreObjectError> {
++    let sequence = TMP_FILE_SEQUENCE.fetch_add(1, Ordering::Relaxed);
 +    let tmp_path = objects_dir.join(format!(
-+        "{TMP_FILE_PREFIX}{}-{}",
-+        std::process::id(),
-+        object_path
-+            .file_name()
-+            .and_then(|name| name.to_str())
-+            .unwrap_or_default()
++        "{TMP_FILE_PREFIX}{}-{size}-{sequence}",
++        std::process::id()
 +    ));
-+    match fs::copy(source, &tmp_path) {
-+        Ok(_) => match fs::rename(&tmp_path, object_path) {
-+            Ok(()) => Ok(()),
-+            Err(err) => {
-+                let _ = fs::remove_file(&tmp_path);
-+                Err(err)
++    let mut hasher = Sha256::new();
++    let result = (|| -> Result<String, StoreObjectError> {
++        let mut writer = OpenOptions::new()
++            .write(true)
++            .create_new(true)
++            .open(&tmp_path)
++            .map_err(StoreObjectError::Store)?;
++        loop {
++            if cancel.is_some_and(SnapshotCancel::is_cancelled) {
++                return Err(StoreObjectError::Cancelled);
 +            }
-+        },
-+        Err(err) => {
-+            let _ = fs::remove_file(&tmp_path);
-+            Err(err)
++            let read = source
++                .read(buffer)
++                .map_err(|_| StoreObjectError::Unreadable)?;
++            if read == 0 {
++                break;
++            }
++            hasher.update(&buffer[..read]);
++            writer
++                .write_all(&buffer[..read])
++                .map_err(StoreObjectError::Store)?;
 +        }
++        drop(writer);
++        // Objects are shared by paths with different modes; keep them
++        // writable and put per-path permissions in the manifest entry.
++        #[cfg(unix)]
++        fs::set_permissions(&tmp_path, fs::Permissions::from_mode(0o600))
++            .map_err(StoreObjectError::Store)?;
++        let object_id = hex_encode(&hasher.finalize());
++        let object_path = objects_dir.join(&object_id);
++        if object_path.is_file() {
++            let _ = fs::remove_file(&tmp_path);
++            return Ok(object_id);
++        }
++        match fs::rename(&tmp_path, &object_path) {
++            Ok(()) => Ok(object_id),
++            Err(err) => {
++                if object_path.is_file() {
++                    let _ = fs::remove_file(&tmp_path);
++                    Ok(object_id)
++                } else {
++                    Err(StoreObjectError::Store(err))
++                }
++            }
++        }
++    })();
++    if result.is_err() {
++        let _ = fs::remove_file(&tmp_path);
 +    }
++    result
 +}
 +
-+/// Hashes a file's content (sha256) for the object store.
-+fn hash_file(path: &Path) -> io::Result<String> {
-+    let mut file = fs::File::open(path)?;
-+    let mut hasher = Sha256::new();
-+    io::copy(&mut file, &mut hasher)?;
-+    Ok(hex_encode(&hasher.finalize()))
++fn copy_stream(
++    reader: &mut impl Read,
++    writer: &mut impl Write,
++    buffer: &mut [u8],
++) -> io::Result<u64> {
++    let mut total = 0u64;
++    loop {
++        let read = reader.read(buffer)?;
++        if read == 0 {
++            break;
++        }
++        writer.write_all(&buffer[..read])?;
++        total = total.saturating_add(read as u64);
++    }
++    Ok(total)
 +}
 +
 +fn hex_encode(bytes: &[u8]) -> String {
++    const HEX: &[u8; 16] = b"0123456789abcdef";
 +    let mut hex = String::with_capacity(bytes.len() * 2);
 +    for byte in bytes {
-+        hex.push_str(&format!("{byte:02x}"));
++        hex.push(HEX[(byte >> 4) as usize] as char);
++        hex.push(HEX[(byte & 0x0f) as usize] as char);
 +    }
 +    hex
 +}
@@ -4072,29 +5082,31 @@ index 0000000000000000000000000000000000000000..40ba82e65515a05481940a3d5a44600c
 +
 +/// Returns the first ancestor of `cwd.join(relative)` (excluding the final
 +/// component) that is a symbolic link, if any. Restoring through such a link
-+/// would write outside the workspace.
-+fn symlinked_ancestor(base: &Path, relative: &Path) -> Option<PathBuf> {
++/// would write outside the workspace. Already-checked safe ancestor
++/// directories are memoized across the restore preflight so a workspace with
++/// many files pays one stat per directory instead of one per file.
++fn symlinked_ancestor_cached(
++    base: &Path,
++    relative: &Path,
++    safe_dirs: &mut HashSet<PathBuf>,
++) -> Option<PathBuf> {
 +    let parent = relative.parent()?;
 +    let mut current = base.to_path_buf();
 +    for component in parent.components() {
 +        current.push(component.as_os_str());
-+        if fs::symlink_metadata(&current).is_ok_and(|metadata| metadata.file_type().is_symlink()) {
++        if safe_dirs.contains(&current) {
++            continue;
++        }
++        let is_symlink =
++            fs::symlink_metadata(&current).is_ok_and(|metadata| metadata.file_type().is_symlink());
++        if is_symlink {
 +            return Some(current);
 +        }
++        // Missing ancestors will be created by the restore itself; other
++        // errors are left for the copy phase to report on that path.
++        safe_dirs.insert(current.clone());
 +    }
 +    None
-+}
-+
-+/// Restores a file's modification time from the snapshot manifest so the
-+/// size+mtime fast path still recognizes the file as unchanged after a
-+/// restore. Best effort: read-only files may not be openable for writing.
-+fn restore_mtime(target: &Path, mtime_ns: i128) {
-+    let Some(time) = system_time_from_nanos(mtime_ns) else {
-+        return;
-+    };
-+    if let Ok(file) = OpenOptions::new().write(true).open(target) {
-+        let _ = file.set_modified(time);
-+    }
 +}
 +
 +fn system_time_from_nanos(mtime_ns: i128) -> Option<std::time::SystemTime> {
@@ -4113,11 +5125,40 @@ index 0000000000000000000000000000000000000000..40ba82e65515a05481940a3d5a44600c
 +    Ok(i128::from(duration.as_secs()) * 1_000_000_000 + i128::from(duration.subsec_nanos()))
 +}
 +
++fn entry_mode(metadata: &fs::Metadata) -> Option<u32> {
++    #[cfg(unix)]
++    {
++        Some(metadata.permissions().mode() & 0o7777)
++    }
++    #[cfg(not(unix))]
++    {
++        let _ = metadata;
++        None
++    }
++}
++
++#[cfg(test)]
 +fn now_unix_seconds() -> i64 {
++    (now_unix_nanos() / 1_000_000_000) as i64
++}
++
++fn now_unix_nanos() -> i128 {
 +    std::time::SystemTime::now()
 +        .duration_since(UNIX_EPOCH)
-+        .map(|duration| duration.as_secs() as i64)
++        .map(|duration| {
++            i128::from(duration.as_secs()) * 1_000_000_000 + i128::from(duration.subsec_nanos())
++        })
 +        .unwrap_or_default()
++}
++
++fn manifest_captured_at_ns(manifest: &SnapshotManifest) -> i128 {
++    manifest
++        .created_at_ns
++        .unwrap_or_else(|| i128::from(manifest.created_at) * 1_000_000_000)
++}
++
++fn is_racy_mtime(mtime_ns: i128, captured_at_ns: i128) -> bool {
++    mtime_ns >= captured_at_ns.saturating_sub(RACY_MARGIN_NS)
 +}
 +
 +pub(crate) fn prompt_excerpt(prompt: &str) -> String {
@@ -4251,17 +5292,16 @@ index 0000000000000000000000000000000000000000..40ba82e65515a05481940a3d5a44600c
 +pub(crate) use actions::rewind_scope_selection_params;
 diff --git a/codex-rs/tui/src/rewind/rewind_tests.rs b/codex-rs/tui/src/rewind/rewind_tests.rs
 new file mode 100644
-index 0000000000000000000000000000000000000000..f9c118303b08c83ad9aad5030a6fb7089ecc51ab
+index 0000000000000000000000000000000000000000..c413cd898694a6625c1b07f6379f503dafc04fcf
 --- /dev/null
 +++ b/codex-rs/tui/src/rewind/rewind_tests.rs
-@@ -0,0 +1,1240 @@
+@@ -0,0 +1,1517 @@
 +// Test helpers fail the test by panicking, which is what `expect` is for here;
 +// the workspace lint denies it in shipping code only.
 +#![allow(clippy::expect_used)]
 +
 +use super::*;
 +use pretty_assertions::assert_eq;
-+use std::os::unix::fs::MetadataExt;
 +
 +const TEST_THREAD: &str = "11111111-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
 +const OTHER_THREAD: &str = "22222222-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
@@ -4300,9 +5340,11 @@ index 0000000000000000000000000000000000000000..f9c118303b08c83ad9aad5030a6fb708
 +    let snapshot = take(codex_home.path(), workspace.path(), "first message");
 +
 +    assert!(snapshot.join(MANIFEST_FILE_NAME).is_file());
-+    assert!(snapshot.join("files/src/main.rs").is_file());
-+    // .git and .gitignore itself are never captured.
-+    assert!(!snapshot.join("files/.git/HEAD").exists());
++    assert!(snapshot.join(META_FILE_NAME).is_file());
++    assert!(
++        !snapshot.join(FILES_DIR_NAME).exists(),
++        "v4 snapshots reference objects directly instead of mirroring files"
++    );
 +    let manifest = read_manifest(&snapshot)
 +        .expect("read manifest")
 +        .expect("manifest exists");
@@ -4310,6 +5352,7 @@ index 0000000000000000000000000000000000000000..f9c118303b08c83ad9aad5030a6fb708
 +    assert_eq!(manifest.prompt, "first message");
 +    assert_eq!(manifest.prompt_hash, Some(prompt_hash_hex("first message")));
 +    assert_eq!(manifest.respect_gitignore, true);
++    assert_eq!(manifest.changed_file_count, Some(2));
 +    assert!(manifest.skipped.is_empty());
 +    assert!(
 +        manifest
@@ -4329,6 +5372,26 @@ index 0000000000000000000000000000000000000000..f9c118303b08c83ad9aad5030a6fb708
 +        manifest.files.iter().all(|entry| entry.object.len() == 64),
 +        "every entry should carry a sha256 object id"
 +    );
++    let objects_dir = snapshots_root(codex_home.path(), workspace.path()).join(OBJECTS_DIR_NAME);
++    for entry in &manifest.files {
++        assert!(
++            objects_dir.join(&entry.object).is_file(),
++            "every referenced object should be stored"
++        );
++        assert!(!entry.path.starts_with(".git/"));
++    }
++    let notes = manifest
++        .files
++        .iter()
++        .find(|entry| entry.path.ends_with("main.rs"))
++        .expect("main.rs captured");
++    assert_eq!(
++        fs::read(objects_dir.join(&notes.object)).expect("read object"),
++        b"fn main() {}"
++    );
++    let meta = read_meta(&snapshot).expect("meta sidecar");
++    assert_eq!(meta.prompt, manifest.prompt);
++    assert_eq!(meta.changed_file_count, 2);
 +}
 +
 +#[test]
@@ -4392,13 +5455,20 @@ index 0000000000000000000000000000000000000000..f9c118303b08c83ad9aad5030a6fb708
 +        vec![1, 2]
 +    );
 +    let root = thread_root(codex_home.path(), workspace.path(), TEST_THREAD);
++    let objects = snapshots_root(codex_home.path(), workspace.path()).join(OBJECTS_DIR_NAME);
++    let first = read_manifest(&root.join("000001"))
++        .expect("read manifest")
++        .expect("manifest");
++    let second = read_manifest(&root.join("000002"))
++        .expect("read manifest")
++        .expect("manifest");
 +    assert_eq!(
-+        fs::read(root.join("000002/files/src/main.rs")).expect("read copy"),
-+        b"v2"
++        fs::read(objects.join(&first.files[0].object)).expect("read first object"),
++        b"v1"
 +    );
 +    assert_eq!(
-+        fs::read(root.join("000001/files/src/main.rs")).expect("read copy"),
-+        b"v1"
++        fs::read(objects.join(&second.files[0].object)).expect("read second object"),
++        b"v2"
 +    );
 +    assert_eq!(snapshots[0].changed_file_count, 1);
 +    assert_eq!(snapshots[1].changed_file_count, 1);
@@ -4465,9 +5535,13 @@ index 0000000000000000000000000000000000000000..f9c118303b08c83ad9aad5030a6fb708
 +    let workspace = tempfile::tempdir().expect("workspace");
 +    write_file(workspace.path(), "notes.txt", b"v1");
 +    take(codex_home.path(), workspace.path(), "one");
-+    // Corrupt the snapshot by removing its physical copy.
++    // Corrupt the snapshot by removing its content object.
 +    let root = thread_root(codex_home.path(), workspace.path(), TEST_THREAD);
-+    fs::remove_file(root.join("000001/files/notes.txt")).expect("remove copy");
++    let manifest = read_manifest(&root.join("000001"))
++        .expect("read manifest")
++        .expect("manifest");
++    let objects = snapshots_root(codex_home.path(), workspace.path()).join(OBJECTS_DIR_NAME);
++    fs::remove_file(objects.join(&manifest.files[0].object)).expect("remove object");
 +
 +    let err = restore_snapshot(
 +        codex_home.path(),
@@ -4562,20 +5636,23 @@ index 0000000000000000000000000000000000000000..f9c118303b08c83ad9aad5030a6fb708
 +        object_files, 2,
 +        "each distinct content should be stored exactly once"
 +    );
-+    // Snapshots one and three hold the same content and share one object.
++    // Snapshots one and three hold the same content and reference one object.
 +    let chain = thread_root(codex_home.path(), workspace.path(), TEST_THREAD);
-+    let first = fs::metadata(chain.join("000001/files/notes.txt")).expect("snapshot one copy");
-+    let third = fs::metadata(chain.join("000003/files/notes.txt")).expect("snapshot three copy");
++    let first = read_manifest(&chain.join("000001"))
++        .expect("read manifest")
++        .expect("manifest");
++    let second = read_manifest(&chain.join("000002"))
++        .expect("read manifest")
++        .expect("manifest");
++    let third = read_manifest(&chain.join("000003"))
++        .expect("read manifest")
++        .expect("manifest");
 +    assert_eq!(
-+        first.ino(),
-+        third.ino(),
-+        "identical content should hardlink to the same object"
++        first.files[0].object, third.files[0].object,
++        "identical content should reference the same object"
 +    );
 +    assert_ne!(
-+        first.ino(),
-+        fs::metadata(chain.join("000002/files/notes.txt"))
-+            .expect("snapshot two copy")
-+            .ino(),
++        first.files[0].object, second.files[0].object,
 +        "different content should use a different object"
 +    );
 +}
@@ -4586,7 +5663,7 @@ index 0000000000000000000000000000000000000000..f9c118303b08c83ad9aad5030a6fb708
 +    let workspace = tempfile::tempdir().expect("workspace");
 +    let changing = write_file(workspace.path(), "changing.txt", b"c0");
 +    let stable = write_file(workspace.path(), "stable.txt", b"stable");
-+    for index in 1..=DEFAULT_MAX_SNAPSHOTS + 2 {
++    for index in 1..=DEFAULT_MAX_SNAPSHOTS + 5 {
 +        fs::write(&changing, format!("c{index}")).expect("write changing");
 +        take(
 +            codex_home.path(),
@@ -5169,6 +6246,7 @@ index 0000000000000000000000000000000000000000..f9c118303b08c83ad9aad5030a6fb708
 +        size: 3,
 +        mtime_ns: 0,
 +        object: "a".repeat(64),
++        mode: None,
 +    });
 +    fs::write(
 +        &manifest_path,
@@ -5440,8 +6518,9 @@ index 0000000000000000000000000000000000000000..f9c118303b08c83ad9aad5030a6fb708
 +        manifest_a.files[0].object, manifest_b.files[0].object,
 +        "changed content must not reuse the seeded object"
 +    );
++    let objects = snapshots_root(codex_home.path(), workspace.path()).join(OBJECTS_DIR_NAME);
 +    assert_eq!(
-+        fs::read(chain_b.join("000001/files/notes.txt")).expect("read copy"),
++        fs::read(objects.join(&manifest_b.files[0].object)).expect("read object"),
 +        b"v2"
 +    );
 +}
@@ -5495,8 +6574,247 @@ index 0000000000000000000000000000000000000000..f9c118303b08c83ad9aad5030a6fb708
 +        "the abandoned capture must not reach the pickers"
 +    );
 +}
++
++#[test]
++fn legacy_v3_snapshot_remains_listable_and_restorable() {
++    let codex_home = tempfile::tempdir().expect("codex home");
++    let workspace = tempfile::tempdir().expect("workspace");
++    let file = write_file(workspace.path(), "notes.txt", b"v1");
++    let metadata = fs::metadata(&file).expect("metadata");
++    let mtime_ns = mtime_nanos(&metadata).expect("mtime");
++
++    let chain = thread_root(codex_home.path(), workspace.path(), TEST_THREAD);
++    let snapshot_dir = chain.join("000001");
++    fs::create_dir_all(snapshot_dir.join(FILES_DIR_NAME)).expect("create legacy files dir");
++    fs::write(snapshot_dir.join(FILES_DIR_NAME).join("notes.txt"), b"v1")
++        .expect("write legacy copy");
++    let legacy = SnapshotManifest {
++        version: 3,
++        created_at: now_unix_seconds(),
++        created_at_ns: None,
++        prompt: "legacy".to_string(),
++        prompt_hash: Some(prompt_hash_hex("legacy")),
++        changed_file_count: None,
++        files: vec![SnapshotFileEntry {
++            path: "notes.txt".to_string(),
++            path_bytes: None,
++            size: metadata.len(),
++            mtime_ns,
++            object: "a".repeat(64),
++            mode: None,
++        }],
++        skipped: Vec::new(),
++        respect_gitignore: true,
++    };
++    fs::write(
++        snapshot_dir.join(MANIFEST_FILE_NAME),
++        serde_json::to_vec(&legacy).expect("serialize legacy manifest"),
++    )
++    .expect("write legacy manifest");
++
++    let snapshots = list_snapshots(codex_home.path(), workspace.path(), TEST_THREAD);
++    assert_eq!(snapshots.len(), 1);
++    assert_eq!(snapshots[0].changed_file_count, 1);
++    assert_eq!(snapshots[0].prompt, "legacy");
++
++    fs::write(&file, b"v2").expect("modify");
++    let preview =
++        preview_restore(codex_home.path(), workspace.path(), TEST_THREAD, 1).expect("preview");
++    assert_eq!(
++        preview,
++        RestorePreview {
++            restore_count: 1,
++            delete_count: 0,
++        }
++    );
++    let restored =
++        restore_snapshot(codex_home.path(), workspace.path(), TEST_THREAD, 1).expect("restore");
++    assert_eq!(restored, 1);
++    assert_eq!(fs::read(&file).expect("read"), b"v1");
++}
++
++#[test]
++fn restore_skips_unchanged_files_and_reports_zero() {
++    let codex_home = tempfile::tempdir().expect("codex home");
++    let workspace = tempfile::tempdir().expect("workspace");
++    let file = write_file(workspace.path(), "notes.txt", b"v1");
++    take(codex_home.path(), workspace.path(), "one");
++
++    let restored =
++        restore_snapshot(codex_home.path(), workspace.path(), TEST_THREAD, 1).expect("restore");
++    assert_eq!(restored, 0, "an unchanged workspace must not be rewritten");
++    assert_eq!(fs::read(&file).expect("read"), b"v1");
++}
++
++#[test]
++fn restore_rejects_unsafe_object_ids_in_manifests() {
++    let codex_home = tempfile::tempdir().expect("codex home");
++    let workspace = tempfile::tempdir().expect("workspace");
++    let file = write_file(workspace.path(), "notes.txt", b"v1");
++    take(codex_home.path(), workspace.path(), "one");
++
++    let manifest_path = thread_root(codex_home.path(), workspace.path(), TEST_THREAD)
++        .join("000001")
++        .join(MANIFEST_FILE_NAME);
++    let mut manifest: SnapshotManifest =
++        serde_json::from_slice(&fs::read(&manifest_path).expect("read manifest"))
++            .expect("parse manifest");
++    manifest.files[0].object = "../../../outside".to_string();
++    fs::write(
++        &manifest_path,
++        serde_json::to_vec(&manifest).expect("serialize manifest"),
++    )
++    .expect("write manifest");
++    fs::write(&file, b"v2").expect("modify");
++
++    let err = restore_snapshot(codex_home.path(), workspace.path(), TEST_THREAD, 1)
++        .expect_err("an object id outside the hash alphabet must be rejected");
++    assert!(
++        err.to_string().contains("unsafe object id"),
++        "unexpected: {err}"
++    );
++    assert_eq!(fs::read(&file).expect("read"), b"v2");
++}
++
++#[test]
++fn preview_counts_symlink_target_as_a_restore() {
++    use std::os::unix::fs::symlink as unix_symlink;
++
++    let codex_home = tempfile::tempdir().expect("codex home");
++    let workspace = tempfile::tempdir().expect("workspace");
++    let target = write_file(workspace.path(), "config.json", b"v1");
++    take(codex_home.path(), workspace.path(), "before");
++    let manifest = read_manifest(
++        &thread_root(codex_home.path(), workspace.path(), TEST_THREAD).join("000001"),
++    )
++    .expect("read manifest")
++    .expect("manifest");
++    let expected_mtime = system_time_from_nanos(manifest.files[0].mtime_ns).expect("mtime");
++
++    let outside = tempfile::tempdir().expect("outside");
++    let outside_file = outside.path().join("config.json");
++    fs::write(&outside_file, b"v1").expect("write outside");
++    OpenOptions::new()
++        .write(true)
++        .open(&outside_file)
++        .expect("open outside")
++        .set_modified(expected_mtime)
++        .expect("set outside mtime");
++    fs::remove_file(&target).expect("remove target");
++    unix_symlink(&outside_file, &target).expect("symlink target");
++
++    let preview =
++        preview_restore(codex_home.path(), workspace.path(), TEST_THREAD, 1).expect("preview");
++    assert_eq!(
++        preview.restore_count, 1,
++        "a symlink must count as a restore even when its destination matches size+mtime"
++    );
++    restore_snapshot(codex_home.path(), workspace.path(), TEST_THREAD, 1).expect("restore");
++    assert!(
++        target
++            .symlink_metadata()
++            .expect("metadata")
++            .file_type()
++            .is_file()
++    );
++    assert_eq!(fs::read(&outside_file).expect("outside"), b"v1");
++}
++
++#[test]
++fn snapshot_ignores_nested_git_metadata_directories() {
++    let codex_home = tempfile::tempdir().expect("codex home");
++    let workspace = tempfile::tempdir().expect("workspace");
++    write_file(workspace.path(), "src/main.rs", b"fn main() {}");
++    write_file(workspace.path(), ".git/objects/aa", b"git object");
++    write_file(
++        workspace.path(),
++        "vendor/repo/.git/objects/bb",
++        b"nested git object",
++    );
++    write_file(workspace.path(), "vendor/repo/keep.txt", b"keep");
++    take(codex_home.path(), workspace.path(), "one");
++
++    let manifest = read_manifest(
++        &thread_root(codex_home.path(), workspace.path(), TEST_THREAD).join("000001"),
++    )
++    .expect("read manifest")
++    .expect("manifest");
++    assert_eq!(
++        manifest
++            .files
++            .iter()
++            .map(|entry| entry.path.as_str())
++            .collect::<Vec<_>>(),
++        vec!["src/main.rs", "vendor/repo/keep.txt"]
++    );
++}
++
++#[test]
++fn restore_preserves_per_path_permissions() {
++    use std::os::unix::fs::PermissionsExt;
++
++    let codex_home = tempfile::tempdir().expect("codex home");
++    let workspace = tempfile::tempdir().expect("workspace");
++    let a = write_file(workspace.path(), "a.txt", b"same");
++    let b = write_file(workspace.path(), "b.txt", b"same");
++    fs::set_permissions(&a, fs::Permissions::from_mode(0o644)).expect("chmod a");
++    fs::set_permissions(&b, fs::Permissions::from_mode(0o444)).expect("chmod b");
++    take(codex_home.path(), workspace.path(), "one");
++
++    fs::set_permissions(&b, fs::Permissions::from_mode(0o644)).expect("chmod b writable");
++    fs::write(&a, b"changed-a").expect("modify a");
++    fs::write(&b, b"changed-b").expect("modify b");
++    let restored =
++        restore_snapshot(codex_home.path(), workspace.path(), TEST_THREAD, 1).expect("restore");
++    assert_eq!(restored, 2);
++    assert_eq!(fs::read(&a).expect("read a"), b"same");
++    assert_eq!(fs::read(&b).expect("read b"), b"same");
++    assert_eq!(
++        fs::metadata(&a).expect("metadata a").permissions().mode() & 0o777,
++        0o644
++    );
++    assert_eq!(
++        fs::metadata(&b).expect("metadata b").permissions().mode() & 0o777,
++        0o444
++    );
++}
++
++#[test]
++fn garbage_collection_preserves_objects_of_corrupt_manifests() {
++    let codex_home = tempfile::tempdir().expect("codex home");
++    let workspace = tempfile::tempdir().expect("workspace");
++    write_file(workspace.path(), "notes.txt", b"v1");
++    take(codex_home.path(), workspace.path(), "one");
++    let root = snapshots_root(codex_home.path(), workspace.path());
++    let manifest_path = thread_root(codex_home.path(), workspace.path(), TEST_THREAD)
++        .join("000001")
++        .join(MANIFEST_FILE_NAME);
++    fs::write(&manifest_path, b"{not json").expect("corrupt manifest");
++
++    garbage_collect_objects(&root).expect("garbage collection");
++    let object_files = fs::read_dir(root.join(OBJECTS_DIR_NAME))
++        .expect("objects dir")
++        .flatten()
++        .count();
++    assert_eq!(object_files, 1, "unknown manifests must disable sweeping");
++}
++
++#[test]
++fn corrupt_meta_falls_back_to_manifest_listing() {
++    let codex_home = tempfile::tempdir().expect("codex home");
++    let workspace = tempfile::tempdir().expect("workspace");
++    write_file(workspace.path(), "notes.txt", b"v1");
++    take(codex_home.path(), workspace.path(), "one");
++    let snapshot = thread_root(codex_home.path(), workspace.path(), TEST_THREAD).join("000001");
++    fs::write(snapshot.join(META_FILE_NAME), b"{not json").expect("corrupt meta");
++
++    let snapshots = list_snapshots(codex_home.path(), workspace.path(), TEST_THREAD);
++    assert_eq!(snapshots.len(), 1);
++    assert_eq!(snapshots[0].prompt, "one");
++    assert_eq!(snapshots[0].changed_file_count, 1);
++}
 diff --git a/codex-rs/tui/src/slash_command.rs b/codex-rs/tui/src/slash_command.rs
-index 5abfb9a99bfa409c22d72d3dd8c587c1ab24d23e..52efd1fa6c3cb6185227827671dba53c29de85e9 100644
+index 9e5a83f313f3fc95ae7c5ff4c2833ff679eb2ec9..b8474249ca5ecd7b0a1fb4a13d0bb1487b453a37 100644
 --- a/codex-rs/tui/src/slash_command.rs
 +++ b/codex-rs/tui/src/slash_command.rs
 @@ -36,7 +36,7 @@ pub enum SlashCommand {
@@ -5567,8 +6885,8 @@ index 5abfb9a99bfa409c22d72d3dd8c587c1ab24d23e..52efd1fa6c3cb6185227827671dba53c
                  | SlashCommand::Warnings
                  | SlashCommand::DebugConfig
                  | SlashCommand::Pwd
-@@ -274,6 +268,7 @@ impl SlashCommand {
-             | SlashCommand::Delete
+@@ -273,6 +267,7 @@ impl SlashCommand {
+             SlashCommand::Delete
              | SlashCommand::Fork
              | SlashCommand::Worktree
 +            | SlashCommand::Rewind

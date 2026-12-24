@@ -1,29 +1,29 @@
-From 714bbc0dfdfeb5006e9510a70a9a49fa65bb7239 Mon Sep 17 00:00:00 2001
+From 4e3408498c12759b053f1c1ca3764edb45f09f8a Mon Sep 17 00:00:00 2001
 From: ref <ref@localhost>
 Date: Sat, 3 Oct 2026 03:22:30 +0000
 Subject: config: disable update checks and announcement fetches by default
 
 ---
- .../src/request_processors/plugins.rs         |  14 +-
- .../src/request_processors/plugins/search.rs  |  11 +-
- .../core-plugins/src/marketplace_context.rs   |  13 +-
+ .../src/request_processors/plugins.rs         | 177 +++++-
+ .../src/request_processors/plugins/search.rs  |  21 +-
+ .../core-plugins/src/marketplace_context.rs   |  26 +-
  codex-rs/tui/src/app/background_requests.rs   |  10 +-
  codex-rs/tui/src/npm_registry.rs              | 130 ----
  ...ooltips__tests__desktop_app_tip_linux.snap |   8 -
  ...ooltips__tests__desktop_app_tip_macos.snap |   7 -
  ...ltips__tests__desktop_app_tip_windows.snap |   8 -
  codex-rs/tui/src/tooltips.rs                  | 573 +-----------------
- 9 files changed, 53 insertions(+), 721 deletions(-)
+ 9 files changed, 226 insertions(+), 734 deletions(-)
  delete mode 100644 codex-rs/tui/src/npm_registry.rs
  delete mode 100644 codex-rs/tui/src/snapshots/codex_tui__tooltips__tests__desktop_app_tip_linux.snap
  delete mode 100644 codex-rs/tui/src/snapshots/codex_tui__tooltips__tests__desktop_app_tip_macos.snap
  delete mode 100644 codex-rs/tui/src/snapshots/codex_tui__tooltips__tests__desktop_app_tip_windows.snap
 
 diff --git a/codex-rs/app-server/src/request_processors/plugins.rs b/codex-rs/app-server/src/request_processors/plugins.rs
-index c7adfd4607cbcfbf6974115c0a8ab77cc8f7e621..7f324401d50fb2add630239996d14af33664ace3 100644
+index 8ffae555ac7d7849d2a1654bb3b4aad2d49466fc..eeacd96f5a5f5a4545d6ba54bb64937f799dd5d6 100644
 --- a/codex-rs/app-server/src/request_processors/plugins.rs
 +++ b/codex-rs/app-server/src/request_processors/plugins.rs
-@@ -53,6 +53,15 @@ mod local;
+@@ -53,6 +53,33 @@ mod local;
  mod reconcile;
  mod search;
  
@@ -36,10 +36,41 @@ index c7adfd4607cbcfbf6974115c0a8ab77cc8f7e621..7f324401d50fb2add630239996d14af3
 +/// Flip to `true` to restore upstream behaviour.
 +const OPENAI_CURATED_COLLECTION_ENABLED: bool = false;
 +
++/// Whether this request may contact the vendor's remote plugin catalog.
++///
++/// Every remote plugin endpoint owned by this processor (installed catalog,
++/// plugin read, skill read, install, uninstall, and plugin sharing) consults
++/// this helper. It combines codEx's catalog switch with the configured
++/// remote-plugin policy so neither alone can re-enable the chatgpt.com
++/// backend.
++fn remote_plugin_catalog_allowed(config: &Config) -> bool {
++    PluginMarketplaceContext::remote_plugin_catalog_allowed()
++        && config.features.enabled(Feature::Plugins)
++        && config.features.enabled(Feature::RemotePlugin)
++}
++
++/// Error returned by remote plugin endpoints codEx refuses to serve.
++fn remote_plugin_catalog_disabled_error() -> JSONRPCErrorError {
++    invalid_request("remote plugin catalog is not enabled")
++}
++
  fn plugin_redirect_mode(plugin_root: &Path) -> StreamableHttpRedirectMode {
      if is_agent_plugin_manifest(plugin_root) {
          StreamableHttpRedirectMode::AgentPluginV1
-@@ -694,7 +703,10 @@ impl PluginRequestProcessor {
+@@ -229,6 +256,12 @@ fn remote_installed_plugin_visible_marketplaces(
+     config: &Config,
+     use_remote_global_catalog: bool,
+ ) -> Vec<&'static str> {
++    // codEx never serves remote installed-plugin marketplaces: without the
++    // catalog switch there is nothing to ask for, and deriving sharing
++    // marketplaces from default-on features would reintroduce the request.
++    if !remote_plugin_catalog_allowed(config) {
++        return Vec::new();
++    }
+     let mut marketplaces = Vec::new();
+     if use_remote_global_catalog {
+         marketplaces.push(REMOTE_GLOBAL_MARKETPLACE_NAME);
+@@ -694,7 +727,10 @@ impl PluginRequestProcessor {
          let mut remote_marketplaces = Vec::new();
          // TODO(remote plugins): Remove this once remote plugins are ready and vertical plugins are
          // served directly from the normal remote catalog.
@@ -51,8 +82,242 @@ index c7adfd4607cbcfbf6974115c0a8ab77cc8f7e621..7f324401d50fb2add630239996d14af3
              match codex_core_plugins::remote::fetch_openai_curated_remote_collection_marketplace(
                  &remote_plugin_service_config,
                  auth.as_ref(),
+@@ -873,12 +909,17 @@ impl PluginRequestProcessor {
+             && auth_mode.is_some_and(DomainAuthMode::uses_codex_backend);
+         let remote_installed_plugin_visible_marketplaces =
+             remote_installed_plugin_visible_marketplaces(&config, use_remote_global_catalog);
+-        plugins_manager.maybe_start_remote_installed_plugin_bundle_sync(
+-            &context.global_config,
+-            auth.clone(),
+-            Some(self.effective_plugins_changed_callback()),
+-            codex_core_plugins::InstalledPluginSyncSource::PluginInstalled,
+-        );
++        // Both the bundle sync and the remote installed catalog below reach
++        // the chatgpt.com plugin backend; codEx only runs them when the
++        // catalog switch allows remote plugins.
++        if remote_plugin_catalog_allowed(&config) {
++            plugins_manager.maybe_start_remote_installed_plugin_bundle_sync(
++                &context.global_config,
++                auth.clone(),
++                Some(self.effective_plugins_changed_callback()),
++                codex_core_plugins::InstalledPluginSyncSource::PluginInstalled,
++            );
++        }
+ 
+         let (mut data, marketplace_load_errors) = self
+             .load_local_installed_and_suggested_plugins(
+@@ -889,7 +930,9 @@ impl PluginRequestProcessor {
+             )
+             .await?;
+ 
+-        if context.global_config.plugins_enabled {
++        if context.global_config.plugins_enabled
++            && !remote_installed_plugin_visible_marketplaces.is_empty()
++        {
+             let remote_marketplaces = self
+                 .load_remote_installed_plugins(
+                     plugins_manager,
+@@ -1034,6 +1077,13 @@ impl PluginRequestProcessor {
+         visible_marketplaces: &[&str],
+         auth: Option<&CodexAuth>,
+     ) -> Vec<RemoteMarketplace> {
++        // A cache hit is still a remote catalog surface; refuse before it when
++        // the catalog is switched off so no caller can read one by accident.
++        if !PluginMarketplaceContext::remote_plugin_catalog_allowed()
++            || !plugins_input.remote_plugin_enabled
++        {
++            return Vec::new();
++        }
+         let remote_marketplaces = if let Some(remote_marketplaces) = plugins_manager
+             .build_remote_installed_plugin_marketplaces_from_cache(visible_marketplaces)
+         {
+@@ -1114,6 +1164,13 @@ impl PluginRequestProcessor {
+                     &outcome.plugin.source,
+                     &shared_plugin_ids_by_local_path,
+                 );
++                // Hydrating a local plugin's share context is a remote catalog
++                // call too; with the catalog off, keep the local mapping only.
++                let share_context = if remote_plugin_catalog_allowed(&config) {
++                    share_context
++                } else {
++                    None
++                };
+                 let share_context = match share_context {
+                     Some(context) => {
+                         let remote_plugin_service_config =
+@@ -1243,6 +1300,9 @@ impl PluginRequestProcessor {
+                         "remote plugin read is not enabled for marketplace {remote_marketplace_name}"
+                     )));
+                 }
++                if !remote_plugin_catalog_allowed(&config) {
++                    return Err(remote_plugin_catalog_disabled_error());
++                }
+                 let remote_plugin_service_config =
+                     remote_plugin_service_config(&self.thread_manager, &config)?;
+                 validate_remote_plugin_id(&plugin_name)?;
+@@ -1301,6 +1361,9 @@ impl PluginRequestProcessor {
+                 "remote plugin skill read is not enabled for marketplace {remote_marketplace_name}"
+             )));
+         }
++        if !remote_plugin_catalog_allowed(&config) {
++            return Err(remote_plugin_catalog_disabled_error());
++        }
+         validate_remote_plugin_id(&remote_plugin_id)?;
+         if skill_name.is_empty() {
+             return Err(invalid_request(
+@@ -1336,6 +1399,9 @@ impl PluginRequestProcessor {
+         if !config.features.enabled(Feature::PluginSharing) {
+             return Err(invalid_request("plugin sharing is disabled"));
+         }
++        if !remote_plugin_catalog_allowed(&config) {
++            return Err(remote_plugin_catalog_disabled_error());
++        }
+         let PluginShareSaveParams {
+             plugin_path,
+             remote_plugin_id,
+@@ -1400,6 +1466,9 @@ impl PluginRequestProcessor {
+         if !config.features.enabled(Feature::PluginSharing) {
+             return Err(invalid_request("plugin sharing is disabled"));
+         }
++        if !remote_plugin_catalog_allowed(&config) {
++            return Err(remote_plugin_catalog_disabled_error());
++        }
+         let PluginShareUpdateTargetsParams {
+             remote_plugin_id,
+             discoverability,
+@@ -1445,6 +1514,9 @@ impl PluginRequestProcessor {
+         _params: PluginShareListParams,
+     ) -> Result<PluginShareListResponse, JSONRPCErrorError> {
+         let (config, auth) = self.load_plugin_share_config_and_auth().await?;
++        if !remote_plugin_catalog_allowed(&config) {
++            return Err(remote_plugin_catalog_disabled_error());
++        }
+         let remote_plugin_service_config =
+             remote_plugin_service_config(&self.thread_manager, &config)?;
+         let shares = codex_core_plugins::remote::list_remote_plugin_shares(
+@@ -1483,6 +1555,9 @@ impl PluginRequestProcessor {
+         if !config.features.enabled(Feature::PluginSharing) {
+             return Err(invalid_request("plugin sharing is disabled"));
+         }
++        if !remote_plugin_catalog_allowed(&config) {
++            return Err(remote_plugin_catalog_disabled_error());
++        }
+         let PluginShareCheckoutParams { remote_plugin_id } = params;
+         if remote_plugin_id.is_empty() || !is_valid_remote_plugin_id(&remote_plugin_id) {
+             return Err(invalid_request("invalid remote plugin id"));
+@@ -1515,6 +1590,9 @@ impl PluginRequestProcessor {
+         params: PluginShareDeleteParams,
+     ) -> Result<PluginShareDeleteResponse, JSONRPCErrorError> {
+         let (config, auth) = self.load_plugin_share_config_and_auth().await?;
++        if !remote_plugin_catalog_allowed(&config) {
++            return Err(remote_plugin_catalog_disabled_error());
++        }
+         let PluginShareDeleteParams { remote_plugin_id } = params;
+         if remote_plugin_id.is_empty() || !is_valid_remote_plugin_id(&remote_plugin_id) {
+             return Err(invalid_request("invalid remote plugin id"));
+@@ -1674,6 +1752,9 @@ impl PluginRequestProcessor {
+         install_attempt_id: Option<String>,
+     ) -> Result<PluginInstallResponse, JSONRPCErrorError> {
+         let mut config = self.load_latest_config(/*fallback_cwd*/ None).await?;
++        if !remote_plugin_catalog_allowed(&config) {
++            return Err(remote_plugin_catalog_disabled_error());
++        }
+         let _ = self
+             .thread_manager
+             .runtime_auth_for_config(&config)
+@@ -2227,6 +2308,9 @@ impl PluginRequestProcessor {
+         plugin_id: String,
+     ) -> Result<PluginUninstallResponse, JSONRPCErrorError> {
+         let config = self.load_latest_config(/*fallback_cwd*/ None).await?;
++        if !remote_plugin_catalog_allowed(&config) {
++            return Err(remote_plugin_catalog_disabled_error());
++        }
+         let _ = self
+             .thread_manager
+             .runtime_auth_for_config(&config)
+@@ -2681,3 +2765,80 @@ fn remote_plugin_operation_error_to_jsonrpc(err: RemotePluginOperationError) ->
+         RemotePluginOperationErrorKind::Internal(message) => internal_error(message),
+     }
+ }
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++    use pretty_assertions::assert_eq;
++
++    /// Builds a default config with the given plugin features toggled.
++    async fn config_with_features(
++        codex_home: &Path,
++        remote_plugin: bool,
++        plugin_sharing: bool,
++    ) -> Result<Config, String> {
++        let mut config = Config::load_default_with_cli_overrides_for_codex_home(
++            codex_home.to_path_buf(),
++            Vec::new(),
++        )
++        .await
++        .map_err(|err| err.to_string())?;
++        config
++            .features
++            .set_enabled(Feature::Plugins, true)
++            .map_err(|err| err.to_string())?;
++        config
++            .features
++            .set_enabled(Feature::RemotePlugin, remote_plugin)
++            .map_err(|err| err.to_string())?;
++        config
++            .features
++            .set_enabled(Feature::PluginSharing, plugin_sharing)
++            .map_err(|err| err.to_string())?;
++        Ok(config)
++    }
++
++    #[tokio::test]
++    async fn remote_plugin_catalog_gate_stays_closed_for_default_features() {
++        // codEx ships the remote plugin catalog switched off. Even with every
++        // remote plugin feature enabled, the app-server gate must refuse the
++        // catalog so no request path can reach the chatgpt.com backend.
++        let codex_home = tempfile::TempDir::new().expect("tempdir");
++        let config = config_with_features(
++            codex_home.path(),
++            /*remote_plugin*/ true,
++            /*plugin_sharing*/ true,
++        )
++        .await
++        .expect("config loads");
++        assert!(!remote_plugin_catalog_allowed(&config));
++        assert_eq!(
++            remote_installed_plugin_visible_marketplaces(&config, true),
++            Vec::<&'static str>::new()
++        );
++    }
++
++    #[tokio::test]
++    async fn remote_plugin_catalog_gate_requires_the_remote_plugin_feature() {
++        let codex_home = tempfile::TempDir::new().expect("tempdir");
++        let config = config_with_features(
++            codex_home.path(),
++            /*remote_plugin*/ false,
++            /*plugin_sharing*/ true,
++        )
++        .await
++        .expect("config loads");
++        assert!(!remote_plugin_catalog_allowed(&config));
++        assert_eq!(
++            remote_installed_plugin_visible_marketplaces(&config, true),
++            Vec::<&'static str>::new()
++        );
++    }
++
++    #[test]
++    fn remote_plugin_catalog_disabled_error_is_invalid_request() {
++        let error = remote_plugin_catalog_disabled_error();
++        assert_eq!(error.code, -32600);
++        assert_eq!(error.message, "remote plugin catalog is not enabled");
++    }
++}
 diff --git a/codex-rs/app-server/src/request_processors/plugins/search.rs b/codex-rs/app-server/src/request_processors/plugins/search.rs
-index aa93ac2de078b5ed69a56ede8a8a67996627b1da..3bdb062908a31795879f9b46c269fd0f3b24a44f 100644
+index aa93ac2de078b5ed69a56ede8a8a67996627b1da..04c5d9223e4629c51f29782a644e75f81de90734 100644
 --- a/codex-rs/app-server/src/request_processors/plugins/search.rs
 +++ b/codex-rs/app-server/src/request_processors/plugins/search.rs
 @@ -12,6 +12,14 @@ const MAX_PLUGIN_SEARCH_LIMIT: u32 = 1_000;
@@ -80,27 +345,63 @@ index aa93ac2de078b5ed69a56ede8a8a67996627b1da..3bdb062908a31795879f9b46c269fd0f
          let use_remote_global_catalog =
              remote_plugin_enabled && auth_mode.is_some_and(DomainAuthMode::uses_codex_backend);
          let remote_scope = if remote_plugin_enabled {
+@@ -62,12 +71,10 @@ impl PluginRequestProcessor {
+                 PluginSearchScope::Personal => RemotePluginScope::User,
+             }))
+         } else {
+-            match scope {
+-                None | Some(PluginSearchScope::Workspace) => {
+-                    Some(Some(RemotePluginScope::Workspace))
+-                }
+-                Some(PluginSearchScope::Global | PluginSearchScope::Personal) => None,
+-            }
++            // codEx keeps remote plugin search switched off: no scope reaches
++            // the chatgpt.com catalog, including the workspace-scoped search
++            // upstream still runs when the remote-plugin feature is disabled.
++            None
+         };
+         let limit = limit
+             .unwrap_or(DEFAULT_PLUGIN_SEARCH_LIMIT)
 diff --git a/codex-rs/core-plugins/src/marketplace_context.rs b/codex-rs/core-plugins/src/marketplace_context.rs
-index 107da6a477740e50bd87ef8a878be9b0ce022e76..4383f45a9e2422d9eb932865d300230c2c91c294 100644
+index 107da6a477740e50bd87ef8a878be9b0ce022e76..519a25e0bd4c857972b8bd14b733fb40ac8ddf62 100644
 --- a/codex-rs/core-plugins/src/marketplace_context.rs
 +++ b/codex-rs/core-plugins/src/marketplace_context.rs
-@@ -5,6 +5,15 @@
+@@ -5,6 +5,17 @@
  
  use super::*;
  
 +/// Whether codEx consults the vendor's remote plugin catalog.
 +///
-+/// Disabled and private to this module: codEx targets headless, self-hosted
-+/// use and never fetches the curated marketplace from the chatgpt.com
-+/// backend. Local and Git marketplaces are unaffected. This is the single
-+/// switch for every caller that asks the marketplace context whether remote
-+/// plugins are enabled; flip it to `true` to restore upstream behaviour.
++/// Disabled: codEx targets headless, self-hosted use and never fetches the
++/// curated marketplace from the chatgpt.com backend. Local and Git
++/// marketplaces are unaffected. This is the single switch for every remote
++/// plugin network path: the app-server request processors consult it for the
++/// installed catalog, plugin read, install, skill read, and plugin-sharing
++/// handlers as well as for the marketplace context itself. Flip it to `true`
++/// to restore upstream behaviour.
 +const REMOTE_PLUGIN_CATALOG_ENABLED: bool = false;
 +
  /// Request-wide plugin settings and the ordered repository configurations for one marketplace request.
  #[derive(Clone)]
  pub struct PluginMarketplaceContext {
-@@ -27,7 +36,9 @@ impl PluginMarketplaceContext {
+@@ -21,13 +32,26 @@ pub struct PluginMarketplaceScope {
+ }
+ 
+ impl PluginMarketplaceContext {
++    /// Whether codEx may contact the vendor's remote plugin catalog at all.
++    ///
++    /// This is the context-free half of [`Self::remote_plugins_enabled`],
++    /// exposed for callers outside the marketplace context (the app-server
++    /// request processors own every remote plugin endpoint) so the switch
++    /// above stays the one place that decides whether remote plugin traffic
++    /// is allowed.
++    pub fn remote_plugin_catalog_allowed() -> bool {
++        REMOTE_PLUGIN_CATALOG_ENABLED
++    }
++
+     pub fn plugins_enabled(&self) -> bool {
+         self.global_config.plugins_enabled
+             || self.scopes.iter().any(|scope| scope.config.plugins_enabled)
      }
  
      pub fn remote_plugins_enabled(&self) -> bool {
@@ -112,10 +413,10 @@ index 107da6a477740e50bd87ef8a878be9b0ce022e76..4383f45a9e2422d9eb932865d300230c
  
      pub(super) fn list_marketplaces(
 diff --git a/codex-rs/tui/src/app/background_requests.rs b/codex-rs/tui/src/app/background_requests.rs
-index 111b673619f9d994a958a95607d69eae7f84bcd1..4d26590299fc2cbac8a2078a51d2ba063b2532f0 100644
+index 0d08156239f293661d71325e6af6ea54b7eb7806..079e4953a00de23b229a93ccecf0c4cc2ff66c01 100644
 --- a/codex-rs/tui/src/app/background_requests.rs
 +++ b/codex-rs/tui/src/app/background_requests.rs
-@@ -15,6 +15,13 @@ use crate::app_event::RateLimitReadError;
+@@ -16,6 +16,13 @@ use crate::app_event::RateLimitReadError;
  use crate::app_info::app_info_from_api;
  use crate::chatwidget::ThreadUsageOutcome;
  use crate::config_update::format_config_error;
@@ -129,7 +430,7 @@ index 111b673619f9d994a958a95607d69eae7f84bcd1..4d26590299fc2cbac8a2078a51d2ba06
  use codex_app_server_protocol::AppsListParams;
  use codex_app_server_protocol::AppsListResponse;
  use codex_app_server_protocol::ConsumeAccountRateLimitResetCreditParams;
-@@ -467,7 +474,8 @@ impl App {
+@@ -468,7 +475,8 @@ impl App {
          let request_handle = app_server.request_handle();
          let app_event_tx = self.chat_widget.event_sender().clone();
          let plugin_sharing_enabled = self.config.features.enabled(Feature::PluginSharing);

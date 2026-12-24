@@ -198,7 +198,7 @@ fork's own gates are exactly what that divergence silently weakened.
   intermittent workstation `GnuTLS handshake failed` push before debugging
   elsewhere.
 
-Known gaps after the rust-v0.179.0 CI-parity audit, and why each stays out of
+Known gaps after the rust-v0.180.0 CI-parity audit, and why each stays out of
 scope. Re-run the audit on every upgrade: a gap that closes, or a new upstream
 job that is not added here, belongs in that upgrade, not in this list.
 
@@ -219,8 +219,17 @@ job that is not added here, belongs in that upgrade, not in this list.
   headless TUI/CLI, and voice-host needs headers the build deliberately does
   not install, so this job has no artifact to validate.
 - The nextest-archive fan-out (build once, restore the archive in each shard):
-  the fork runs its two Linux jobs and one Windows job directly, which is the
-  same command set upstream's shards run, without the archive plumbing.
+  the fork runs its Linux and Windows jobs directly without the archive
+  plumbing, and its gates select `codex-tui` and `codex-core` only.
+- Workspace-wide nextest coverage: upstream's archive runs every workspace
+  crate's suite. The fork's `full` gate runs the shipped `codex-tui` and
+  `codex-core` suites; the app-server, cli, exec-server, and other crate
+  suites need fixtures/services outside the headless binary gate and are run
+  manually when those crates change.
+- Windows clippy (`rust-ci-full.yml` clippy matrix): the fork's clippy check
+  runs on Linux for `codex-cli`, `codex-core`, and `codex-tui` only. Windows
+  compile coverage lives in the Windows job; adding clippy there needs the
+  MSVC clippy component in that runner.
 - Windows tests: the TUI lib suite asserts Linux path, project-trust,
   temp-directory, and snapshot semantics the hosted image does not reproduce
   (drive `D:` build root, 8.3 temp paths), and the core suite's
