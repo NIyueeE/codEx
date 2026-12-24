@@ -1,4 +1,4 @@
-From 81fc5b23a2882e2f9ad4c33a4d0a94dc96a0b47d Mon Sep 17 00:00:00 2001
+From de93a138a4ade0595a510a221cd494ace449374a Mon Sep 17 00:00:00 2001
 From: ref <ref@localhost>
 Date: Sat, 3 Oct 2026 03:22:22 +0000
 Subject: rewind: add /rewind conversation and workspace rollback
@@ -28,14 +28,14 @@ Subject: rewind: add /rewind conversation and workspace rollback
  codex-rs/tui/src/chatwidget/slash_dispatch.rs |   20 +-
  ...hatwidget__tests__rewind_scope_picker.snap |   15 +
  .../tui/src/chatwidget/tests/app_server.rs    |    3 +
- .../chatwidget/tests/composer_submission.rs   |   98 +-
+ .../chatwidget/tests/composer_submission.rs   |  101 +-
  .../src/chatwidget/tests/slash_commands.rs    |   45 +-
  codex-rs/tui/src/rewind/actions.rs            |  463 ++++
  codex-rs/tui/src/rewind/mod.rs                | 2183 +++++++++++++++++
  codex-rs/tui/src/rewind/rewind_tests.rs       | 1517 ++++++++++++
  codex-rs/tui/src/slash_command.rs             |   17 +-
  codex-rs/tui/tests/suite/worktree_stack.rs    |   20 +-
- 31 files changed, 5591 insertions(+), 356 deletions(-)
+ 31 files changed, 5593 insertions(+), 357 deletions(-)
  delete mode 100644 codex-rs/tui/src/app/snapshots/codex_tui__app__history_ui__tests__desktop_thread_open_error_history.snap
  delete mode 100644 codex-rs/tui/src/app/snapshots/codex_tui__app__history_ui__tests__desktop_thread_opened_history.snap
  create mode 100644 codex-rs/tui/src/chatwidget/snapshots/codex_tui__chatwidget__tests__rewind_scope_picker.snap
@@ -2405,7 +2405,7 @@ index c1491546498d3e04aa9942fcacb0f7167bb36cf0..978657b2c8d7839df2baee6d6d14155c
          .set_composer_text("Hi, are you there?".to_string(), Vec::new(), Vec::new());
      chat.handle_key_event(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE));
 diff --git a/codex-rs/tui/src/chatwidget/tests/composer_submission.rs b/codex-rs/tui/src/chatwidget/tests/composer_submission.rs
-index 8f160246586c23f60f403b6679e156cfd1a61818..3a542802f449a9e08926d8314ca9213d8fed4b0e 100644
+index 8f160246586c23f60f403b6679e156cfd1a61818..0cc618e98666cd3d9aafec499fcee9b1504cb969 100644
 --- a/codex-rs/tui/src/chatwidget/tests/composer_submission.rs
 +++ b/codex-rs/tui/src/chatwidget/tests/composer_submission.rs
 @@ -2675,7 +2675,7 @@ fn interrupted_history(
@@ -2473,7 +2473,17 @@ index 8f160246586c23f60f403b6679e156cfd1a61818..3a542802f449a9e08926d8314ca9213d
  
      match op_rx.try_recv() {
          Ok(Op::Interrupt) => {}
-@@ -2879,7 +2882,9 @@ async fn cloud_interrupt_retries_only_the_discarded_steer_after_handoff() {
+@@ -2812,7 +2815,8 @@ async fn interrupted_reopened_steer_keeps_its_receipt_while_parked() {
+             });
+         }
+         chat.apply_external_edit("draft".into());
+-        chat.handle_key_event(KeyCode::Esc.into());
++        chat.handle_main_esc_press();
++        chat.handle_main_esc_press();
+         next_interrupt_op(&mut ops);
+         assert_eq!(
+             chat.input_queue.submit_pending_steers_after_interrupt,
+@@ -2879,7 +2883,9 @@ async fn cloud_interrupt_retries_only_the_discarded_steer_after_handoff() {
          assert!(chat.needs_cloud_receipt_scan());
          let after_reconnect = receipt.ends_with("after reconnect");
          if !after_reconnect {
@@ -2484,7 +2494,7 @@ index 8f160246586c23f60f403b6679e156cfd1a61818..3a542802f449a9e08926d8314ca9213d
              next_interrupt_op(&mut ops);
              chat.record_cloud_interrupt("turn-1");
          }
-@@ -2926,7 +2931,8 @@ async fn cloud_interrupt_retries_only_the_discarded_steer_after_handoff() {
+@@ -2926,7 +2932,8 @@ async fn cloud_interrupt_retries_only_the_discarded_steer_after_handoff() {
                  assert_eq!(chat.queued_user_message_texts(), ["change direction"]);
                  assert_no_submit_op(&mut ops);
                  if receipt != "remote interrupt after reconnect" {
@@ -2494,7 +2504,7 @@ index 8f160246586c23f60f403b6679e156cfd1a61818..3a542802f449a9e08926d8314ca9213d
                      next_interrupt_op(&mut ops);
                      chat.record_cloud_interrupt("turn-1");
                  }
-@@ -4262,11 +4268,17 @@ fn image_preparation_keeps_input_responsive_and_preserves_pending_input() {
+@@ -4262,11 +4269,17 @@ fn image_preparation_keeps_input_responsive_and_preserves_pending_input() {
                      assert_eq!(chat.bottom_pane.composer_text(), "describe\nnew draft");
                  } else if scenario == "escape" || scenario == "ctrl_c" {
                      chat.on_task_started();
@@ -2516,7 +2526,7 @@ index 8f160246586c23f60f403b6679e156cfd1a61818..3a542802f449a9e08926d8314ca9213d
                      next_interrupt_op(&mut ops);
                      if scenario == "escape" {
                          chat.on_interrupted_turn(TurnAbortReason::Interrupted);
-@@ -4422,3 +4434,45 @@ async fn provider_error_recovers_the_rejected_initial_prompt() {
+@@ -4422,3 +4435,45 @@ async fn provider_error_recovers_the_rejected_initial_prompt() {
      assert!(!chat.input_queue.user_turn_pending_start);
      assert!(operations.try_recv().is_err());
  }

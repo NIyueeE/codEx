@@ -1,4 +1,4 @@
-From bcd4810c3ffca89924eddb9047edbe93fb21ba3a Mon Sep 17 00:00:00 2001
+From 8c9d8f68a0379cce70ec89b0c3bd24bf71d5ab82 Mon Sep 17 00:00:00 2001
 From: ref <ref@localhost>
 Date: Sat, 3 Oct 2026 03:22:30 +0000
 Subject: config: disable update checks and announcement fetches by default

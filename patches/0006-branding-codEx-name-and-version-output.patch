@@ -1,4 +1,4 @@
-From 5573cca2ca5ea946d4477382ef0b3ce49fcd4c4b Mon Sep 17 00:00:00 2001
+From 4b55a6bcb399b14a2230a04da886a31ba41967e5 Mon Sep 17 00:00:00 2001
 From: ref <ref@localhost>
 Date: Sat, 3 Oct 2026 03:22:34 +0000
 Subject: branding: codEx name and version output
@@ -133,7 +133,7 @@ index 789d6e4bda5306a29a152bb46f1b450ca822fede..723d4117ffe367cb03e53a8bae0bf7a2
  
  
 diff --git a/codex-rs/tui/src/app/snapshots/codex_tui__app__sidebar_subagents__status__tests__watch_only_subagent.snap b/codex-rs/tui/src/app/snapshots/codex_tui__app__sidebar_subagents__status__tests__watch_only_subagent.snap
-index de50d83c4d243fc232c89f2db34ae221be8d9ccf..f7da196223849551a283350cf7c520d6b86a3258 100644
+index de50d83c4d243fc232c89f2db34ae221be8d9ccf..327ca59265005ed64bfbc7fb4316ecb70954398c 100644
 --- a/codex-rs/tui/src/app/snapshots/codex_tui__app__sidebar_subagents__status__tests__watch_only_subagent.snap
 +++ b/codex-rs/tui/src/app/snapshots/codex_tui__app__sidebar_subagents__status__tests__watch_only_subagent.snap
 @@ -3,9 +3,9 @@ source: tui/src/app/sidebar_agent_status_tests.rs
@@ -141,7 +141,7 @@ index de50d83c4d243fc232c89f2db34ae221be8d9ccf..f7da196223849551a283350cf7c520d6
  ---
                                                                                                                         │ reviewer      ×                                      +  ›
 -  >_ OpenAI Codex (v0.0.0)                                                                                             │esc close · Watch only
-+  >_ codEx (v0.180.0)                                                                                                │esc close · Watch only
++  >_ codEx (v0.180.0)                                                                                                  │esc close · Watch only
       /tmp/project                                                                                                      │
 -                                                                                                                       │  >_ OpenAI Codex (v0.0.0)
 +                                                                                                                       │  >_ codEx (v0.180.0)
@@ -853,7 +853,7 @@ index a5005a50b00fa4ed96d007560522f62fb4822ed2..fd8e856d63a4e8eade4bd770e5cefab1
  
  
 diff --git a/codex-rs/tui/src/snapshots/codex_tui__startup_draft__tests__startup_draft_full_frames.snap b/codex-rs/tui/src/snapshots/codex_tui__startup_draft__tests__startup_draft_full_frames.snap
-index 2603dfaa903f3e094ccf16539cba11c98174fefd..bea5e882a25563a0efa7cd690f2a93ab5165fec2 100644
+index 2603dfaa903f3e094ccf16539cba11c98174fefd..74a59f4c908422bfb9f69eded5f6347466a96231 100644
 --- a/codex-rs/tui/src/snapshots/codex_tui__startup_draft__tests__startup_draft_full_frames.snap
 +++ b/codex-rs/tui/src/snapshots/codex_tui__startup_draft__tests__startup_draft_full_frames.snap
 @@ -1,11 +1,10 @@
@@ -910,7 +910,7 @@ index 2603dfaa903f3e094ccf16539cba11c98174fefd..bea5e882a25563a0efa7cd690f2a93ab
  narrow (18 columns):
  
 -  >_ OpenAI Codex…
-+  >_ codEx (v0.17…
++  >_ codEx (v0.18…
       loading
  
  
@@ -1063,7 +1063,7 @@ index bcc1ddc376368cd9432f9873c818d17862d054d5..f3566b4c874458eeb6ad76eb439821c0
 +Then rerun the command you just tried.
  To work without the background server, rerun the same command with --no-daemon (including resume or fork and its arguments).
 diff --git a/codex-rs/tui/tests/suite/snapshots/all__suite__focus_palette__sixel_geometry__late_sixel_geometry.snap b/codex-rs/tui/tests/suite/snapshots/all__suite__focus_palette__sixel_geometry__late_sixel_geometry.snap
-index 81757d43933b164a770fd6a4a5127e3714d1df46..92a17991d3c670f2ee1289138d2bcc5e8f9cb06b 100644
+index 81757d43933b164a770fd6a4a5127e3714d1df46..84cf51496336486a785d9f3493bef80e44b45e4f 100644
 --- a/codex-rs/tui/tests/suite/snapshots/all__suite__focus_palette__sixel_geometry__late_sixel_geometry.snap
 +++ b/codex-rs/tui/tests/suite/snapshots/all__suite__focus_palette__sixel_geometry__late_sixel_geometry.snap
 @@ -1,7 +1,6 @@
@@ -1073,5 +1073,5 @@ index 81757d43933b164a770fd6a4a5127e3714d1df46..92a17991d3c670f2ee1289138d2bcc5e
  expression: "terminal.screen_contents().lines().filter(|line|\nline.contains(\"palette-draft\") ||\nline.contains(\"PNG ·\")).map(str::trim_end).collect::<Vec<_>>().join(\"\\n\")"
  ---
 -  >_ OpenAI Codex (v0.0.0)                                                     │ PNG · 32 × 24
-+  >_ codEx (v0.180.0)                                                        │ PNG · 32 × 24
++  >_ codEx (v0.180.0)                                                          │ PNG · 32 × 24
  › palette-draft                                                                │
