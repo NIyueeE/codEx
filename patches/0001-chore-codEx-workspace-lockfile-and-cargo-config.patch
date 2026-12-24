@@ -1,11 +1,11 @@
-From 00da00483c38024e63345399187d2ef20c4a57c9 Mon Sep 17 00:00:00 2001
+From 94edb01a2d4adbb9bfd9153b83a7073c06e45177 Mon Sep 17 00:00:00 2001
 From: ref <ref@localhost>
 Date: Sat, 3 Oct 2026 03:22:20 +0000
 Subject: chore: codEx workspace lockfile and cargo config
 
 ---
  codex-rs/.config/nextest.toml                 |   7 +
- codex-rs/Cargo.lock                           | 424 +++++++++---------
+ codex-rs/Cargo.lock                           | 428 +++++++++---------
  codex-rs/Cargo.toml                           |   2 +-
  codex-rs/cli/src/shared_sandbox_launcher.rs   |  11 +-
  codex-rs/core/src/rollout_budget.rs           |   3 +-
@@ -13,12 +13,13 @@ Subject: chore: codEx workspace lockfile and cargo config
  codex-rs/core/src/session/tests.rs            |   2 -
  codex-rs/core/tests/suite/scenarios.rs        |   5 +-
  .../exec-server/src/server/missing_watch.rs   |   6 +-
+ codex-rs/linux-sandbox/Cargo.toml             |   2 +-
  .../tui/src/app/tests/safety_buffering.rs     |   5 +-
  codex-rs/tui/src/sidebar_file/linux.rs        |   3 +-
  codex-rs/tui/src/sidebar_file/linux_tests.rs  |   3 +-
  codex-rs/utils/pty/src/spawn_helper_tests.rs  |   3 +-
  codex-rs/utils/pty/src/unix_io.rs             |   5 +-
- 14 files changed, 255 insertions(+), 235 deletions(-)
+ 15 files changed, 258 insertions(+), 238 deletions(-)
 
 diff --git a/codex-rs/.config/nextest.toml b/codex-rs/.config/nextest.toml
 index 958b9fab70974e88692a2ba31fa27e1b437d4d0f..82be18de5eaa9809993ec043143099b9ae578624 100644
@@ -39,7 +40,7 @@ index 958b9fab70974e88692a2ba31fa27e1b437d4d0f..82be18de5eaa9809993ec043143099b9
  # This end-to-end case launches several CLI subprocesses and checks cloud policy.
  filter = 'package(codex-exec) & test(worktree_start_and_fork_use_host_pool_and_preserve_legacy_resume)'
 diff --git a/codex-rs/Cargo.lock b/codex-rs/Cargo.lock
-index 84246a1b2a1b873f33b18a6eb3e83644cd301254..9e1c9e03507fa4608cbf746f8cbbae66cbadb72e 100644
+index 84246a1b2a1b873f33b18a6eb3e83644cd301254..3f0116dbbdd6ab034f6763d3bf13b8559e767b45 100644
 --- a/codex-rs/Cargo.lock
 +++ b/codex-rs/Cargo.lock
 @@ -295,7 +295,7 @@ checksum = "2a4385e2e34eb35d6b3efe798b9eb88096925d87726c0798709bf56d9ed84af3"
@@ -1770,6 +1771,18 @@ index 84246a1b2a1b873f33b18a6eb3e83644cd301254..9e1c9e03507fa4608cbf746f8cbbae66
   "signal-hook",
   "signal-hook-mio",
   "winapi",
+@@ -7823,9 +7825,9 @@ dependencies = [
+ 
+ [[package]]
+ name = "etherparse"
+-version = "0.21.1"
++version = "0.21.2"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "c78ea1640fbca18d7d2c7459be6db63705ca8cce8a18be4045f4ad7a1e7c4311"
++checksum = "26244ada7c3f66bddb519091de2284702c65b0d7c847e52e56d36bdc272014ed"
+ dependencies = [
+  "arrayvec",
+ ]
 @@ -7972,7 +7974,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
  checksum = "0ce92ff622d6dadf7349484f42c93271a0d49b7cc4d466a936405bacbe10aa78"
  dependencies = [
@@ -2035,6 +2048,19 @@ index 77be7992b0aba526858c64fbae0bf0abb04eced4..542afa2ff2060dd19d9a7d63b54c146c
          .inspect_err(
              |error| tracing::debug!(%error, "mount changes unavailable for missing-path watch"),
          )
+diff --git a/codex-rs/linux-sandbox/Cargo.toml b/codex-rs/linux-sandbox/Cargo.toml
+index c7d9a0977d9335335122848736ce1c7c267b5521..b2cf88f8a831e9850b2d15616eb5acbcfcdeb9d5 100644
+--- a/codex-rs/linux-sandbox/Cargo.toml
++++ b/codex-rs/linux-sandbox/Cargo.toml
+@@ -26,7 +26,7 @@ codex-protocol = { workspace = true }
+ codex-sandboxing = { workspace = true }
+ codex-uds = { workspace = true }
+ codex-utils-absolute-path = { workspace = true }
+-etherparse = { version = "=0.21.1", default-features = false }
++etherparse = { version = "=0.21.2", default-features = false }
+ hickory-proto = "=0.26.3"
+ ignore = { workspace = true }
+ indexmap = { workspace = true }
 diff --git a/codex-rs/tui/src/app/tests/safety_buffering.rs b/codex-rs/tui/src/app/tests/safety_buffering.rs
 index d4272e92964469ce9624e67b4b27076f6e064342..7001751f7f48b4ac952f99c49fd71c13b0c9cde5 100644
 --- a/codex-rs/tui/src/app/tests/safety_buffering.rs

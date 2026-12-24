@@ -1,4 +1,4 @@
-From 6104f04c1b75da1784a95728cf90e8466c0b2aef Mon Sep 17 00:00:00 2001
+From 81fc5b23a2882e2f9ad4c33a4d0a94dc96a0b47d Mon Sep 17 00:00:00 2001
 From: ref <ref@localhost>
 Date: Sat, 3 Oct 2026 03:22:22 +0000
 Subject: rewind: add /rewind conversation and workspace rollback
@@ -76,7 +76,7 @@ index b876e30558a38220c61b82437209fca24d25f95e..b2760a8ec8a9314b5ef9c7e3ade7806d
      pub disable_paste_burst: Option<bool>,
  
 diff --git a/codex-rs/core/config.schema.json b/codex-rs/core/config.schema.json
-index b55511f2400aa76354d1dcec1b493f6afb59b616..c2f0f97ee0c5dafd674d17d1359f1073cde438f4 100644
+index b55511f2400aa76354d1dcec1b493f6afb59b616..afc0f515951c65a6a9c55ce8728c92bb3ca07612 100644
 --- a/codex-rs/core/config.schema.json
 +++ b/codex-rs/core/config.schema.json
 @@ -3761,6 +3761,18 @@
@@ -88,11 +88,11 @@ index b55511f2400aa76354d1dcec1b493f6afb59b616..c2f0f97ee0c5dafd674d17d1359f1073
 +          "type": "string"
 +        },
 +        "web_search_bearer_token": {
-+          "description": "Optional bearer token for the standalone web-search endpoint. Use of this config is discouraged in favor of `web_search_env_key` for security reasons. Takes precedence over `web_search_env_key`.",
++          "description": "Optional bearer token for the standalone web-search endpoint. Use of this config is discouraged in favor of `web_search_env_key` for security reasons. Takes precedence over `web_search_env_key`. Requires `web_search_base_url`.",
 +          "type": "string"
 +        },
 +        "web_search_env_key": {
-+          "description": "Optional environment variable that stores a separate API key for the standalone web-search endpoint. When unset, search inherits the provider's credentials.",
++          "description": "Optional environment variable that stores a separate API key for the standalone web-search endpoint. When unset, search inherits the provider's credentials. Requires `web_search_base_url`: a search key without a search endpoint would be sent to the model host.",
 +          "type": "string"
 +        },
          "websocket_connect_timeout_ms": {
